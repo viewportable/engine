@@ -68,10 +68,9 @@ try {
   const clean = await run(['compare', '--json']);
   assert.equal(clean.code, 0, clean.stderr);
   assert.equal(JSON.parse(clean.stdout).baselineMode, 'stored');
-  assert.equal(
-    JSON.parse(await readFile(join(cwd, '.viewportable/structural-diff.json'), 'utf8')).baselineMode,
-    'stored',
-  );
+  const reportPath = join(cwd, '.viewportable/structural-diff.json');
+  const storedReport = JSON.parse(await readFile(reportPath, 'utf8'));
+  assert.equal(storedReport.baselineMode, 'stored');
 
   const live = await run(['compare', '--baseline-url', url, '--json']);
   assert.equal(live.code, 0, live.stderr);
