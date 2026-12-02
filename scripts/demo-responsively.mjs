@@ -66,7 +66,7 @@ async function openResponsively(url) {
   );
 }
 
-async function runSlice(url) {
+async function runScan(url) {
   return run(process.execPath, [cliPath, url, '--widths', widths, '--wait', '0', '--out', outDir], {
     cwd: root,
     env: process.env,
@@ -105,7 +105,7 @@ try {
   }
 
   process.stdout.write('\nScanning the same URL with Viewportable Engine...\n');
-  const exitCode = await runSlice(brokenUrl);
+  const exitCode = await runScan(brokenUrl);
 
   if (exitCode !== 1) {
     throw new Error('The intentionally broken demo page was expected to exit with code 1');
