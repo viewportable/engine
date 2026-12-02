@@ -65,7 +65,8 @@ export function renderStructuralCompareReport(
     [
       '',
       `  Viewportable Engine compare`,
-      `  baseline  ${report.baselineUrl}`,
+      `  baseline  ${report.baselinePath ?? report.baselineUrl}`,
+      ...(report.baselineMode === 'stored' ? ['  mode      stored baseline; sampled widths only'] : []),
       `  candidate ${report.candidateUrl}`,
       '',
     ].join('\n'),

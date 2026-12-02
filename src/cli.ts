@@ -15,6 +15,12 @@ import { findBoundary } from './boundary.js';
 import { renderStructuralCompareReport } from './compare/render.js';
 import { writeStructuralCompareReport } from './compare/report.js';
 import { runStructuralCompare } from './compare/run.js';
+import {
+  assertBaselineOutputSeparation,
+  DEFAULT_BASELINE_DIRECTORY,
+  runStoredCompare,
+  updateStoredBaseline,
+} from './compare/stored-baseline.js';
 import { captureBrowserSurface } from './capture.js';
 import { loadSliceConfig, type SliceConfig, type SuppressionRule } from './config.js';
 import { planProjectScope } from './changed-scope.js';
@@ -71,6 +77,7 @@ interface CliOptions {
   researchSmallRangeOverlap: boolean;
   researchElementProtrusion: boolean;
   baselineUrl?: string;
+  baselineDir?: string;
   readySelector?: string;
   config?: string;
   changedFile: string[];
@@ -962,7 +969,7 @@ function aggregateRootCauses(
 
 async function runCompare(
   candidateUrl: string,
-  baselineUrl: string,
+  baselineUrl: string | undefined,
   options: RunOptions,
 ): Promise<number> {
   const widths = parseWidths(options.widths);
@@ -970,14 +977,19 @@ async function runCompare(
   const timeoutMs = parsePositiveInteger(options.timeout, '--timeout');
   const waitMs = parsePositiveInteger(options.wait, '--wait', true);
 
-  const report = await runStructuralCompare(baselineUrl, candidateUrl, {
+  const captureOptions = {
     widths,
     height,
     waitMs,
     timeoutMs,
     boundary: options.boundary,
     ...(options.readySelector ? { readySelector: options.readySelector } : {}),
-  });
+  };
+  const directory = options.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
+  if (!baselineUrl) assertBaselineOutputSeparation(directory, options.out);
+  const report = baselineUrl
+    ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
+    : await runStoredCompare(directory, candidateUrl, captureOptions);
   const outputPath = await writeStructuralCompareReport(options.out, report);
   const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
 
@@ -1259,11 +1271,12 @@ const program = new Command();
 const [subcommand, ...subcommandArgs] = process.argv.slice(2);
 const explicitScan = subcommand === 'scan';
 const explicitCompare = subcommand === 'compare';
+const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] === 'update';
 
 program
   .name('slice')
   .description('Deterministic responsive QA for coding agents')
-  .argument('<url>', 'page URL to inspect')
+  .argument(explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>', 'candidate URL (or config.url)')
   .option('--widths <list>', 'viewport widths separated by commas', DEFAULT_WIDTHS.join(','))
   .option('--height <n>', 'viewport height', String(DEFAULT_HEIGHT))
   .option('--out <dir>', 'artifact output directory', DEFAULT_OUT_DIR)
@@ -1281,7 +1294,8 @@ program
     'write research-only parent-boundary protrusion candidates',
     false,
   )
-  .option('--baseline-url <url>', 'compare candidate URL against a baseline URL')
+  .option('--baseline-url <url>', 'explicit live-to-live comparison instead of a stored baseline')
+  .option('--baseline-dir <dir>', 'stored baseline directory (default viewportable/baselines)')
   .option('--ready-selector <selector>', 'require a visible selector before scanning')
   .option('--config <path>', 'project config path; defaults to slice.config.json when present')
   .option(
@@ -1291,17 +1305,38 @@ program
     [],
   )
   .exitOverride()
-  .action(async (url: string, options: CliOptions, command: Command) => {
+  .action(async (urlArg: string | undefined, options: CliOptions, command: Command) => {
     const loaded = await loadSliceConfig(options.config);
     const resolved = resolveRunOptions(command, options, loaded.config);
+    resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
+    const url = urlArg ?? loaded.config.url;
+    if (!url) throw new SliceCliError('Provide a candidate URL or set url in viewportable.config.json');
 
     if (explicitScan && resolved.baselineUrl) {
       throw new SliceCliError('Use viewportable compare for baseline comparison');
     }
-    if (explicitCompare && !resolved.baselineUrl) {
-      throw new SliceCliError(
-        'viewportable compare requires --baseline-url or a configured baseline',
-      );
+    if (explicitBaselineUpdate || (explicitCompare && !resolved.baselineUrl)) {
+      if (loaded.config.routes || loaded.config.routeDiscovery || resolved.changedFile.length > 0) {
+        throw new SliceCliError('Stored baselines currently support a single page; project baselines are not yet supported');
+      }
+      if (explicitBaselineUpdate) {
+        if (resolved.baselineUrl) throw new SliceCliError('baseline update does not accept --baseline-url');
+        const directory = resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
+        assertBaselineOutputSeparation(directory, resolved.out);
+        const filename = await updateStoredBaseline(url, directory, {
+          widths: parseWidths(resolved.widths),
+          height: parsePositiveInteger(resolved.height, '--height'),
+          waitMs: parsePositiveInteger(resolved.wait, '--wait', true),
+          timeoutMs: parsePositiveInteger(resolved.timeout, '--timeout'),
+          boundary: false,
+          ...(resolved.readySelector ? { readySelector: resolved.readySelector } : {}),
+        });
+        process.stdout.write(resolved.json ? `${JSON.stringify({ baselinePath: filename })}\n` : `Updated stored baseline: ${filename}\n`);
+        process.exitCode = 0;
+        return;
+      }
+      process.exitCode = await runCompare(url, undefined, resolved);
+      return;
     }
 
     if (resolved.baselineUrl) {
@@ -1394,6 +1429,11 @@ try {
       throw new SliceCliError('viewportable mcp does not accept arguments');
     }
     await import('./mcp.js');
+  } else if (explicitBaselineUpdate) {
+    program.name('viewportable baseline update');
+    await program.parseAsync(subcommandArgs.slice(1), { from: 'user' });
+  } else if (subcommand === 'baseline') {
+    throw new SliceCliError('Use viewportable baseline update');
   } else if (explicitScan || explicitCompare) {
     program.name(`viewportable ${subcommand}`);
     await program.parseAsync(subcommandArgs, { from: 'user' });

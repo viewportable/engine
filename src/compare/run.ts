@@ -26,6 +26,8 @@ export interface StructuralCompareRunOptions {
 export interface StructuralCompareReport {
   version: 1;
   baselineUrl: string;
+  baselineMode?: 'stored';
+  baselinePath?: string;
   candidateUrl: string;
   timestamp: string;
   userAgent: string;
@@ -47,12 +49,15 @@ export interface StructuralCompareReport {
   findings: StructuralFinding[];
 }
 
-async function navigateAndCapture(
+export async function navigateAndCapture(
   runtime: BrowserRuntime,
   url: string,
   options: StructuralCompareRunOptions,
 ): Promise<Map<number, SurfaceSnapshot<LayoutNode>>> {
-  await runtime.page.goto(url, { timeout: options.timeoutMs });
+  const response = await runtime.page.goto(url, { timeout: options.timeoutMs });
+  if (!response?.ok()) {
+    throw new Error(`Could not capture page: HTTP ${response?.status() ?? 'no response'}`);
+  }
 
   if (options.readySelector) {
     await runtime.page.waitForSelector(options.readySelector, {
@@ -65,13 +70,14 @@ async function navigateAndCapture(
 
   for (const width of options.widths) {
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
-    captures.set(
+    const capture = await captureBrowserSurface(runtime.cdp, {
       width,
-      await captureBrowserSurface(runtime.cdp, {
-        width,
-        height: options.height,
-      }),
-    );
+      height: options.height,
+    });
+    if (capture.nodes.length === 0) {
+      throw new Error(`Empty structural capture for viewport ${width}px`);
+    }
+    captures.set(width, capture);
   }
 
   return captures;

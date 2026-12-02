@@ -1,5 +1,31 @@
 # Viewportable Engine
 
+## Unified CLI (development branch)
+
+The planned public compare workflow needs only the candidate application running. Configure
+`url`, `widths`, and optionally `baseline.directory` in `viewportable.config.json`.
+
+```bash
+# On an approved revision, with the application running:
+viewportable baseline update
+git add viewportable/baselines/
+
+# In a candidate checkout, with only the candidate application running:
+viewportable compare
+
+# Explicit alternative: compare two running applications
+viewportable compare --baseline-url http://localhost:3001
+```
+
+Stored Chromium baselines are single-page, sampled structural evidence in
+`viewportable/baselines/chromium.json`; review identifiers before committing.
+Use the same browser build, OS/architecture, viewport matrix, route and readiness
+settings. Baseline updates are explicit; compare never rewrites the baseline.
+Stored mode cannot claim exact boundaries between samples. Multi-route baselines,
+full rendering provenance and V6 coverage are follow-up work.
+The legacy `slice URL --baseline-url URL` path remains supported during migration.
+This interface is not yet published to npm.
+
 Viewportable Engine is deterministic responsive QA for coding agents and CI. It opens one URL in Chromium, scans a configured viewport matrix, detects horizontal overflow, fixed-element collisions, and fixed-content occlusion, searches exact per-issue breakpoint boundaries, groups deterministic layout root causes, and writes machine-readable evidence to `.slice/results.json` - without screenshots or AI-based visual judgment.
 
 The repository and product are **Viewportable Engine**. The compatibility CLI package remains **`@viewportable/slice`** and the executable remains **`slice`**. Publishing is intentionally disabled with `"private": true` until the v0.1 release decision.

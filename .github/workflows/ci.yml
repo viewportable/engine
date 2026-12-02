@@ -67,6 +67,9 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
+      - name: Stored baseline acceptance
+        run: node scripts/stored-baseline-acceptance.mjs
+
       - name: MCP golden agent flow
         run: npm run golden:mcp-agent
 
