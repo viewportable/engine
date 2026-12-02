@@ -109,7 +109,7 @@ const candidateFixture = await serve(() => candidateHtml);
 
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [resolve('dist/mcp.mjs')],
+  args: [resolve('dist/cli.mjs'), 'mcp'],
 });
 
 const client = new Client({

@@ -26,6 +26,8 @@ export interface StructuralCompareRunOptions {
 export interface StructuralCompareReport {
   version: 1;
   baselineUrl: string;
+  baselineMode?: 'stored';
+  baselinePath?: string;
   candidateUrl: string;
   timestamp: string;
   userAgent: string;
@@ -47,12 +49,22 @@ export interface StructuralCompareReport {
   findings: StructuralFinding[];
 }
 
-async function navigateAndCapture(
+export async function navigateAndCapture(
   runtime: BrowserRuntime,
   url: string,
   options: StructuralCompareRunOptions,
+  requireComplete = false,
 ): Promise<Map<number, SurfaceSnapshot<LayoutNode>>> {
-  await runtime.page.goto(url, { timeout: options.timeoutMs });
+  const response = await runtime.page.goto(url, { timeout: options.timeoutMs });
+  if (requireComplete && !response?.ok()) {
+    throw new Error(`Could not capture page: HTTP ${response?.status() ?? 'no response'}`);
+  }
+  const assertRequestedPage = () => {
+    if (requireComplete && new URL(runtime.page.url()).href !== new URL(url).href) {
+      throw new Error('Stored baseline capture navigated away from the requested URL');
+    }
+  };
+  assertRequestedPage();
 
   if (options.readySelector) {
     await runtime.page.waitForSelector(options.readySelector, {
@@ -65,13 +77,15 @@ async function navigateAndCapture(
 
   for (const width of options.widths) {
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
-    captures.set(
+    assertRequestedPage();
+    const capture = await captureBrowserSurface(runtime.cdp, {
       width,
-      await captureBrowserSurface(runtime.cdp, {
-        width,
-        height: options.height,
-      }),
-    );
+      height: options.height,
+    });
+    if (requireComplete && capture.nodes.length === 0) {
+      throw new Error(`Empty structural capture for viewport ${width}px`);
+    }
+    captures.set(width, capture);
   }
 
   return captures;

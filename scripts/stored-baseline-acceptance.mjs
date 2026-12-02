@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const cli = resolve('dist/cli.mjs');
+const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
+let broken = false;
+const server = createServer((request, response) => {
+  if (request.url === '/redirect') {
+    response.writeHead(302, { location: '/' });
+    response.end();
+    return;
+  }
+  response.setHeader('content-type', 'text/html');
+  response.end(
+    `<!doctype html><html><body><main id="main"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me"></main></body></html>`,
+  );
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const address = server.address();
+assert.ok(address && typeof address !== 'string');
+const url = `http://127.0.0.1:${address.port}/`;
+const config = { url, widths: [375, 768], height: 667, wait: 0 };
+const configPath = join(cwd, 'viewportable.config.json');
+const baselinePath = join(cwd, 'viewportable/baselines/chromium.json');
+
+function run(args) {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      cwd,
+      env: { ...process.env, NO_COLOR: '1' },
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      fail(new Error('CLI timed out'));
+    }, 60_000);
+    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      fail(error);
+    });
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      done({ code, stdout, stderr });
+    });
+  });
+}
+
+try {
+  await writeFile(configPath, JSON.stringify(config));
+  const missing = await run(['compare', '--json']);
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /baseline update/);
+  const updated = await run(['baseline', 'update', '--json']);
+  assert.equal(updated.code, 0, updated.stderr);
+  const approved = await readFile(baselinePath, 'utf8');
+  assert.doesNotMatch(approved, /do-not-commit-me/);
+  const clean = await run(['compare', '--json']);
+  assert.equal(clean.code, 0, clean.stderr);
+  assert.equal(JSON.parse(clean.stdout).baselineMode, 'stored');
+  const reportPath = join(cwd, '.viewportable/structural-diff.json');
+  const storedReport = JSON.parse(await readFile(reportPath, 'utf8'));
+  assert.equal(storedReport.baselineMode, 'stored');
+
+  const live = await run(['compare', '--baseline-url', url, '--json']);
+  assert.equal(live.code, 0, live.stderr);
+  assert.notEqual(JSON.parse(live.stdout).baselineMode, 'stored');
+
+  const overlap = await run(['compare', '--out', 'viewportable/baselines', '--json']);
+  assert.equal(overlap.code, 2);
+  assert.match(overlap.stderr, /must not overlap/);
+  const alias = join(cwd, 'baseline-alias');
+  await symlink(join(cwd, 'viewportable/baselines'), alias, 'dir');
+  const linked = await run(['compare', '--out', 'baseline-alias/nested', '--json']);
+  assert.equal(linked.code, 2);
+  assert.match(linked.stderr, /must not overlap/);
+  await mkdir(join(cwd, 'linked-output'));
+  await symlink(baselinePath, join(cwd, 'linked-output/structural-diff.json'));
+  const linkedReport = await run(['compare', '--out', 'linked-output', '--json']);
+  assert.equal(linkedReport.code, 2);
+  assert.match(linkedReport.stderr, /ordinary, unlinked files/);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+
+  const redirect = await run(['baseline', 'update', new URL('/redirect', url).href, '--json']);
+  assert.equal(redirect.code, 2);
+  assert.match(redirect.stderr, /navigated away/);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+
+  await writeFile(configPath, JSON.stringify({ ...config, routes: ['/'] }));
+  const unsupported = await run(['compare', '--json']);
+  assert.equal(unsupported.code, 2);
+  assert.match(unsupported.stderr, /single page/);
+  await writeFile(configPath, JSON.stringify(config));
+
+  broken = true;
+  const changed = await run(['compare', '--json']);
+  assert.equal(changed.code, 1, changed.stderr);
+  const report = JSON.parse(changed.stdout);
+  assert.equal(report.summary.viewportsChecked, 2);
+  assert.equal(report.summary.boundaryProbes, 0);
+  assert.ok(
+    report.findings.some(
+      (finding) => finding.type === 'disappearance' && finding.exactRange === null,
+    ),
+  );
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+  broken = false;
+  const repaired = await run(['compare', '--json']);
+  assert.equal(repaired.code, 0, repaired.stderr);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+  await writeFile(configPath, JSON.stringify({ ...config, widths: [375] }));
+  const mismatch = await run(['compare', '--json']);
+  assert.equal(mismatch.code, 2);
+  assert.match(mismatch.stderr, /viewport matrix/);
+  await writeFile(configPath, JSON.stringify(config));
+  const incompatible = JSON.parse(approved);
+  incompatible.provenance.browserVersion = 'incompatible-build';
+  const incompatibleBytes = JSON.stringify(incompatible);
+  await writeFile(baselinePath, incompatibleBytes);
+  const provenance = await run(['compare', '--json']);
+  assert.equal(provenance.code, 2);
+  assert.match(provenance.stderr, /provenance differs.*browserVersion/);
+  assert.equal(await readFile(baselinePath, 'utf8'), incompatibleBytes);
+
+  const incomplete = JSON.parse(approved);
+  delete incomplete.surfaces[0].nodes[0].styles.transform;
+  const incompleteBytes = JSON.stringify(incomplete);
+  await writeFile(baselinePath, incompleteBytes);
+  const missingEvidence = await run(['compare', '--json']);
+  assert.equal(missingEvidence.code, 2);
+  assert.match(missingEvidence.stderr, /Cannot read stored baseline/);
+  assert.equal(await readFile(baselinePath, 'utf8'), incompleteBytes);
+
+  await writeFile(baselinePath, '{invalid-json');
+  const corrupt = await run(['compare', '--json']);
+  assert.equal(corrupt.code, 2);
+  assert.match(corrupt.stderr, /Cannot read stored baseline/);
+  assert.equal(await readFile(baselinePath, 'utf8'), '{invalid-json');
+  await writeFile(baselinePath, approved);
+  process.stdout.write('Stored baseline red-to-green comparison and fail-closed gates OK\n');
+} finally {
+  await new Promise((done) => server.close(done));
+  await rm(cwd, { recursive: true, force: true });
+}
