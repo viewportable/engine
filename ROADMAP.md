@@ -1,5 +1,34 @@
 # Standalone v0.1 Roadmap
 
+## Current execution plan - 2026-12-02
+
+[ADR-0003](docs/adr/0003-unified-product-distribution.md) is accepted (#70). This section supersedes historical release naming and ordering below without deleting prior results. Architecture is frozen unless implementation evidence justifies a change.
+
+**Product:** Viewportable is one brand, one canonical deterministic visual correctness engine, multiple delivery surfaces. The standalone Chromium CLI, MCP and CI are the first public distribution; Desktop is the interactive flagship. Semantic defects and regression evidence are the differentiator, not pixel differences or unsupported claims of perfect browser/device fidelity. The current main branch has the existing Engine/CLI/MCP/Action implementation under historical Slice identifiers; the unified CLI/baselines are work in progress in #81, not shipped. Historical golden evidence (#44) remains public and intentionally open. September Next.js static route manifest adapter (#69) has now passed CI and merged.
+
+| Order | Work | Issues |
+| --- | --- | --- |
+| 0 | Timebox September cleanup to 1-2 days: close completed work, preserve historical research, record the completed Next.js PR; keep #44 open | #15, #18, #51, #69 |
+| 1 | Finish and test the unified CLI and explicit stored-baseline update; compare defaults to approved stored evidence, live URLs are opt-in | #81, #71, #73, #75, #82 |
+| 2 | Complete the mechanical public and internal naming migration, preserving behavior and historical evidence; merge before package extraction | #71 |
+| 3 | Extract the canonical engine package; verify packed dependencies, optional Playwright peer and exact coordinated releases; finish stderr-only MCP protocol logging and browser readiness | #72, #73, #74 |
+| 4 | Versioned JSON/TS configuration, separate disposable artifacts from committed baselines; integrate the existing Action and MCP with stored compare | #75, #82 |
+| 5 | Explicit coverage and version-aware outcomes: V6 adds exit 3 for required evaluation unavailable, preserving 2 for infrastructure failure permanently; complete-only V5 may ship sooner only if unavailable required evaluation fails closed and never produces a clean result | #76, #77 |
+| 6 | Release acceptance, packaging, registry ownership, real-project proofs and first users; no placeholder packages | #78 |
+| 7 | Desktop exact-surface integration, performance and debugger lifecycle; independently distributed Action after replacement acceptance | [Desktop #3](https://github.com/viewportable/viewportable/issues/3), #80 |
+| 8 | Chromium DOM/CDP parity lab, then WebKit compatibility gated by evidence; Firefox later | #79 |
+
+The first public interface must be `viewportable scan`, `viewportable compare`, `viewportable baseline update`, `viewportable mcp`; candidate URL from config or explicit input. `viewportable compare --baseline-url URL` retains live-to-live mode and its supported exact probing. `viewportable/baselines/` is tracked/configurable, `.viewportable/` is disposable/ignored. Compare is read-only and fails closed on absent, corrupt, incompatible or insufficient baseline evidence. Stored evidence supports sampled differences only unless exact-boundary evidence exists. CI must use an approved baseline from the trusted base revision (or an explicitly reviewed baseline-change policy), not silently accept candidate-authored baseline replacements. #82 owns the Action/MCP and multi-route baseline work. Baseline storage is compact and versioned; use the same rendering environment and preserve provenance, redact private values, test path/symlink separation. Keep historical V5 schema IDs and immutable release behavior.
+
+### Release and customer validation
+
+Initial users: frontend developers, developers using coding agents, and small teams wanting responsive PR checks. Start recruitment immediately in parallel with cleanup, before the release gate: aim for 5-10 external early adopters ready to try the first public release. Use direct outreach, CLI/npm documentation, MCP setup examples, the existing golden PR and GitHub Action examples. Obtain consent before collecting feedback; track recruitment separately from engineering. QA/design-system teams follow after feedback. Track actionable findings reviewed, false discoveries, supported seeded defects missed, reproducibility, repair success and time-to-first useful finding. Record corpus, denominators and known exclusions. Initial proposed quality targets (not observed results): >=90% precision on actionable reviewed findings, <=10% false discoveries, >=90% recall on supported seeded defects, >=99% stable-fixture reproducibility, complete capture provenance and zero false clean results from unavailable required checks. Cross-engine node matching target >=95% on labeled comparable fixtures, with explicit uncertainty and sample sizes. Do not treat these thresholds as universal benchmark claims. Coverage reports show counts and names/reasons, not a percentage score.
+
+Release checks: full CI on exact head, existing Chromium golden/repair tests, packed package install and MCP stdio/failure-path acceptance, stored-baseline red-to-green CI with no base app, clean config/installation flow and licensing review (Engine AGPL distribution implications for Desktop/CLI). Register/verify the npm organization now as a parallel owner task, not a late release dependency; recheck ownership and package availability before publishing. Publish functional packages only. The standalone Action can remain in the Engine repo until the thin distribution repository is proven. No WebKit, Rust rewrite, cloud or device integration is required for the Chromium release. The complete deferred research record is in [Design Backlog](docs/DESIGN_BACKLOG.md).
+
+## Historical v0.1 work and evidence
+
+
 Viewportable Engine v0.1 is a deterministic responsive QA CLI for coding agents. Desktop UI, Viewportable integration, Figma, screenshot diffing, AI visual judgment, multi-page crawling, and generic flow-overlap detection remain explicitly out of scope for v0.1.
 
 ## Release finish line
