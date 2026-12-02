@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: slice-release-${{ github.ref }}
+  group: viewportable-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -76,23 +76,23 @@ jobs:
 
       - name: Start GitHub Action fixture server
         run: |
-          node scripts/demo-server.mjs > /tmp/slice-release-action-server.log 2>&1 &
-          echo $! > /tmp/slice-release-action-server.pid
+          node scripts/demo-server.mjs > /tmp/viewportable-release-action-server.log 2>&1 &
+          echo $! > /tmp/viewportable-release-action-server.pid
           for attempt in {1..30}; do
             if curl -fsS http://127.0.0.1:4173/fixed.html >/dev/null; then
               exit 0
             fi
             sleep 0.2
           done
-          cat /tmp/slice-release-action-server.log
+          cat /tmp/viewportable-release-action-server.log
           exit 1
 
       - name: Tagged GitHub Action smoke
         uses: ./
         with:
           url: http://127.0.0.1:4173/fixed.html
-          out: .slice/release-action-smoke
-          artifact-name: slice-release-action-smoke
+          out: .viewportable/release-action-smoke
+          artifact-name: viewportable-release-action-smoke
           install-browser: 'false'
 
       - name: Tagged GitHub Action compare smoke
@@ -103,23 +103,23 @@ jobs:
           url: http://127.0.0.1:4173/action-compare-candidate.html
           baseline-url: http://127.0.0.1:4173/action-compare-baseline.html
           config: examples/github/action-compare.config.json
-          out: .slice/release-action-compare-smoke
-          artifact-name: slice-release-action-compare-smoke
+          out: .viewportable/release-action-compare-smoke
+          artifact-name: viewportable-release-action-compare-smoke
           install-browser: 'false'
 
       - name: Verify tagged GitHub Action compare smoke
         env:
-          SLICE_COMPARE_OUTCOME: ${{ steps.compare-action.outcome }}
-          SLICE_COMPARE_EXIT_CODE: ${{ steps.compare-action.outputs.exit_code }}
-          SLICE_COMPARE_RESULT_PATH: ${{ steps.compare-action.outputs.result_path }}
+          VIEWPORTABLE_COMPARE_OUTCOME: ${{ steps.compare-action.outcome }}
+          VIEWPORTABLE_COMPARE_EXIT_CODE: ${{ steps.compare-action.outputs.exit_code }}
+          VIEWPORTABLE_COMPARE_RESULT_PATH: ${{ steps.compare-action.outputs.result_path }}
         run: |
-          test "$SLICE_COMPARE_OUTCOME" = "failure"
-          test "$SLICE_COMPARE_EXIT_CODE" = "1"
-          test "$SLICE_COMPARE_RESULT_PATH" = ".slice/release-action-compare-smoke/structural-diff.json"
+          test "$VIEWPORTABLE_COMPARE_OUTCOME" = "failure"
+          test "$VIEWPORTABLE_COMPARE_EXIT_CODE" = "1"
+          test "$VIEWPORTABLE_COMPARE_RESULT_PATH" = ".viewportable/release-action-compare-smoke/structural-diff.json"
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(
-            fs.readFileSync('.slice/release-action-compare-smoke/structural-diff.json', 'utf8'),
+            fs.readFileSync('.viewportable/release-action-compare-smoke/structural-diff.json', 'utf8'),
           );
 
           if (report.summary.introducedRanges !== 2 || report.summary.exactBoundaries !== 4) {
@@ -130,8 +130,8 @@ jobs:
       - name: Stop GitHub Action fixture server
         if: ${{ always() }}
         run: |
-          if [[ -f /tmp/slice-release-action-server.pid ]]; then
-            kill "$(cat /tmp/slice-release-action-server.pid)" 2>/dev/null || true
+          if [[ -f /tmp/viewportable-release-action-server.pid ]]; then
+            kill "$(cat /tmp/viewportable-release-action-server.pid)" 2>/dev/null || true
           fi
 
       - name: Build GitHub release package artifact

@@ -19,7 +19,7 @@ function explicitDiscovery(routes: string[]): RouteDiscoveryResult {
     sources: [
       {
         kind: 'config',
-        source: 'slice.config.json#routes',
+        source: 'viewportable.config.json#routes',
         discoveredRoutes: routes.length,
       },
     ],

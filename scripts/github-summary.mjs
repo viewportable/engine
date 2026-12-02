@@ -420,7 +420,7 @@ export function renderGitHubSummary(results, agentEvidence = null) {
 
 async function main() {
   const reportPath = process.argv[2];
-  const agentEvidencePath = process.argv[3] || process.env.SLICE_AGENT_EVIDENCE_PATH;
+  const agentEvidencePath = process.argv[3] || process.env.VIEWPORTABLE_AGENT_EVIDENCE_PATH;
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
 
   if (!summaryPath) return;

@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const widths = [320, 375, 430, 520];
-const outRoot = resolve('.slice/mcp-golden-agent');
+const outRoot = resolve('.viewportable/mcp-golden-agent');
 const evidenceRoot = resolve(outRoot, 'evidence');
 const acceptancePath = resolve(outRoot, 'acceptance.json');
 

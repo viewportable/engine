@@ -9,7 +9,7 @@ import { buildSourceAnnotations } from './github-annotations.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtureRoot = path.join(root, 'test/fixtures/build-tool-source-map');
-const retainedRoot = path.join(root, '.slice/build-tool-source-map-acceptance');
+const retainedRoot = path.join(root, '.viewportable/build-tool-source-map-acceptance');
 const tempRoot = await mkdtemp(path.join(tmpdir(), 'viewportable-build-tool-'));
 const appRoot = path.join(tempRoot, 'app');
 const evidenceRoot = path.join(retainedRoot, 'evidence');

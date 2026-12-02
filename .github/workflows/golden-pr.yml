@@ -84,8 +84,8 @@ jobs:
         with:
           url: http://127.0.0.1:3001
           baseline-url: http://127.0.0.1:3000
-          config: candidate/examples/golden-pr/slice.config.json
-          out: .slice/golden-pr
+          config: candidate/examples/golden-pr/viewportable.config.json
+          out: .viewportable/golden-pr
           artifact-name: viewportable-golden-pr-evidence
           pr-comment: 'true'
           check-run: 'true'

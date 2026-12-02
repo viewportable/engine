@@ -3,7 +3,9 @@ import path from 'node:path';
 import { z } from 'zod';
 import { isOriginRelativeProjectRoute } from './project-route.js';
 
-export const DEFAULT_CONFIG_FILENAME = 'slice.config.json';
+export const DEFAULT_CONFIG_FILENAME = 'viewportable.config.json';
+// Read-only compatibility for existing local configs; never generate the old filename.
+const LEGACY_CONFIG_FILENAME = 'slice.config.json';
 
 const horizontalOverflowSuppressionSchema = z.object({
   type: z.literal('horizontal-overflow'),
@@ -194,7 +196,9 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
-export async function loadViewportableConfig(explicitPath?: string): Promise<LoadedViewportableConfig> {
+export async function loadViewportableConfig(
+  explicitPath?: string,
+): Promise<LoadedViewportableConfig> {
   let discoveredPath = DEFAULT_CONFIG_FILENAME;
   if (!explicitPath) {
     const exists = async (filename: string): Promise<boolean> => {
@@ -206,12 +210,12 @@ export async function loadViewportableConfig(explicitPath?: string): Promise<Loa
         throw error;
       }
     };
-    if (await exists('viewportable.config.json')) {
-      if (await exists(DEFAULT_CONFIG_FILENAME)) {
-        throw new Error('Multiple configuration files found; use --config explicitly');
-      }
-      discoveredPath = 'viewportable.config.json';
+    const hasCurrent = await exists(DEFAULT_CONFIG_FILENAME);
+    const hasLegacy = await exists(LEGACY_CONFIG_FILENAME);
+    if (hasCurrent && hasLegacy) {
+      throw new Error('Multiple configuration files found; use --config explicitly');
     }
+    if (hasLegacy) discoveredPath = LEGACY_CONFIG_FILENAME;
   }
   const configPath = path.resolve(explicitPath ?? discoveredPath);
   let content: string;

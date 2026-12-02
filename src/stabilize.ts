@@ -15,10 +15,10 @@ export async function installStabilization(context: BrowserContext): Promise<voi
   await context.addInitScript(
     ({ css }) => {
       const install = () => {
-        if (document.getElementById('__slice_stabilize')) return;
+        if (document.getElementById('__viewportable_stabilize')) return;
 
         const style = document.createElement('style');
-        style.id = '__slice_stabilize';
+        style.id = '__viewportable_stabilize';
         style.textContent = css;
         (document.head ?? document.documentElement).appendChild(style);
       };

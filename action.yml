@@ -11,17 +11,17 @@ inputs:
     required: false
     default: ''
   config:
-    description: Optional path to slice.config.json
+    description: Optional path to viewportable.config.json
     required: false
     default: ''
   out:
     description: Output directory for Viewportable Engine artifacts
     required: false
-    default: .slice
+    default: .viewportable
   artifact-name:
     description: GitHub Actions artifact name
     required: false
-    default: slice-results
+    default: viewportable-results
   install-browser:
     description: Install Playwright Chromium and OS dependencies
     required: false
@@ -95,29 +95,29 @@ runs:
       id: scan
       shell: bash
       env:
-        SLICE_URL: ${{ inputs.url }}
-        SLICE_BASELINE_URL: ${{ inputs.baseline-url }}
-        SLICE_CONFIG: ${{ inputs.config }}
-        SLICE_OUT: ${{ inputs.out }}
-        SLICE_CHANGED_FILES: ${{ inputs.changed-files }}
+        VIEWPORTABLE_URL: ${{ inputs.url }}
+        VIEWPORTABLE_BASELINE_URL: ${{ inputs.baseline-url }}
+        VIEWPORTABLE_CONFIG: ${{ inputs.config }}
+        VIEWPORTABLE_OUT: ${{ inputs.out }}
+        VIEWPORTABLE_CHANGED_FILES: ${{ inputs.changed-files }}
       run: |
-        args=("$SLICE_URL" "--out" "$SLICE_OUT")
+        args=("$VIEWPORTABLE_URL" "--out" "$VIEWPORTABLE_OUT")
         result_name="results.json"
 
-        if [[ -n "$SLICE_BASELINE_URL" ]]; then
-          args+=("--baseline-url" "$SLICE_BASELINE_URL")
+        if [[ -n "$VIEWPORTABLE_BASELINE_URL" ]]; then
+          args+=("--baseline-url" "$VIEWPORTABLE_BASELINE_URL")
           result_name="structural-diff.json"
         fi
 
-        if [[ -n "$SLICE_CONFIG" ]]; then
-          args+=("--config" "$SLICE_CONFIG")
+        if [[ -n "$VIEWPORTABLE_CONFIG" ]]; then
+          args+=("--config" "$VIEWPORTABLE_CONFIG")
         fi
 
-        if [[ -n "$SLICE_CHANGED_FILES" ]]; then
+        if [[ -n "$VIEWPORTABLE_CHANGED_FILES" ]]; then
           while IFS= read -r changed_file; do
             [[ -z "$changed_file" ]] && continue
             args+=("--changed-file" "$changed_file")
-          done <<< "$SLICE_CHANGED_FILES"
+          done <<< "$VIEWPORTABLE_CHANGED_FILES"
         fi
 
         set +e
@@ -125,21 +125,21 @@ runs:
         code=$?
         set -e
 
-        if [[ -f "$SLICE_OUT/project-results.json" ]]; then
+        if [[ -f "$VIEWPORTABLE_OUT/project-results.json" ]]; then
           result_name="project-results.json"
         fi
 
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-        echo "result_path=$SLICE_OUT/$result_name" >> "$GITHUB_OUTPUT"
-        echo "agent_evidence_path=$SLICE_OUT/agent-evidence.json" >> "$GITHUB_OUTPUT"
+        echo "result_path=$VIEWPORTABLE_OUT/$result_name" >> "$GITHUB_OUTPUT"
+        echo "agent_evidence_path=$VIEWPORTABLE_OUT/agent-evidence.json" >> "$GITHUB_OUTPUT"
 
     - name: Write job summary
       if: ${{ always() }}
       shell: bash
       env:
-        SLICE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
-        SLICE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
-      run: node "$GITHUB_ACTION_PATH/scripts/github-summary.mjs" "$SLICE_RESULT_PATH"
+        VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
+        VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
+      run: node "$GITHUB_ACTION_PATH/scripts/github-summary.mjs" "$VIEWPORTABLE_RESULT_PATH"
 
     - name: Upload Viewportable Engine results
       id: artifact
@@ -161,10 +161,10 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
-        SLICE_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
-        SLICE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
-        SLICE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
-        SLICE_SOURCE_ROOT: ${{ inputs.source-root }}
+        VIEWPORTABLE_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
+        VIEWPORTABLE_SOURCE_ROOT: ${{ inputs.source-root }}
       run: node "$GITHUB_ACTION_PATH/scripts/github-check-run.mjs" "${{ steps.scan.outputs.result_path }}"
 
     - name: Update pull request evidence comment
@@ -174,17 +174,17 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
-        SLICE_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
-        SLICE_ENGINE_REF: ${{ github.action_ref }}
-        SLICE_ENGINE_REPOSITORY: ${{ github.action_repository }}
-        SLICE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
+        VIEWPORTABLE_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        VIEWPORTABLE_ENGINE_REF: ${{ github.action_ref }}
+        VIEWPORTABLE_ENGINE_REPOSITORY: ${{ github.action_repository }}
+        VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
       run: node "$GITHUB_ACTION_PATH/scripts/github-pr-comment.mjs" "${{ steps.scan.outputs.result_path }}"
 
     - name: Enforce Viewportable Engine result
       if: ${{ always() }}
       shell: bash
       env:
-        SLICE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
       run: |
-        code="${SLICE_EXIT_CODE:-2}"
+        code="${VIEWPORTABLE_EXIT_CODE:-2}"
         exit "$code"

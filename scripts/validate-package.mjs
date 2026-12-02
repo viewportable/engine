@@ -6,7 +6,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const bins = {
   viewportable: packageJson.bin?.viewportable,
-  slice: packageJson.bin?.slice,
   'viewportable-mcp': packageJson.bin?.['viewportable-mcp'],
 };
 

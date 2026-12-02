@@ -1,5 +1,5 @@
 {
-  "name": "@viewportable/slice",
+  "name": "viewportable",
   "version": "0.1.0-rc.1",
   "private": true,
   "description": "Viewportable Engine - deterministic responsive QA for coding agents",
@@ -13,7 +13,6 @@
     "url": "git+https://github.com/viewportable/engine.git"
   },
   "bin": {
-    "slice": "./dist/cli.mjs",
     "viewportable": "./dist/cli.mjs",
     "viewportable-mcp": "./dist/mcp.mjs"
   },
@@ -38,7 +37,7 @@
     "postinstall": "playwright install chromium",
     "demo": "npm run build --silent && node scripts/demo.mjs",
     "demo:serve": "node scripts/demo-server.mjs",
-    "demo:scan": "npm run build --silent && node dist/cli.mjs http://127.0.0.1:4173/broken.html --widths 320,390,430,742,743,744,768,1024 --out .slice/demo-manual",
+    "demo:scan": "npm run build --silent && node dist/cli.mjs http://127.0.0.1:4173/broken.html --widths 320,390,430,742,743,744,768,1024 --out .viewportable/demo-manual",
     "demo:visual": "npm run build --silent && node scripts/demo-responsively.mjs",
     "demo:responsively:check": "node scripts/demo-responsively.mjs --no-open --once",
     "golden:openings": "node scripts/golden-openings.mjs",

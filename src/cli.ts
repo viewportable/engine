@@ -64,7 +64,7 @@ const DEFAULT_WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440];
 const DEFAULT_HEIGHT = 900;
 const DEFAULT_WAIT_MS = 300;
 const DEFAULT_TIMEOUT_MS = 30_000;
-const DEFAULT_OUT_DIR = '.slice';
+const DEFAULT_OUT_DIR = '.viewportable';
 
 interface CliOptions {
   widths: string;
@@ -159,7 +159,11 @@ function optionFromConfig<T>(
   return command.getOptionValueSource(name) === 'cli' ? cliValue : (configValue ?? cliValue);
 }
 
-function resolveRunOptions(command: Command, options: CliOptions, config: ViewportableConfig): RunOptions {
+function resolveRunOptions(
+  command: Command,
+  options: CliOptions,
+  config: ViewportableConfig,
+): RunOptions {
   return {
     ...options,
     widths: optionFromConfig(command, 'widths', options.widths, config.widths?.join(',')),
@@ -1274,7 +1278,7 @@ const explicitCompare = subcommand === 'compare';
 const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] === 'update';
 
 program
-  .name('slice')
+  .name('viewportable')
   .description('Deterministic responsive QA for coding agents')
   .argument(
     explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
@@ -1321,7 +1325,9 @@ program
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
     const url = urlArg ?? loaded.config.url;
     if (!url) {
-      throw new ViewportableCliError('Provide a candidate URL or set url in viewportable.config.json');
+      throw new ViewportableCliError(
+        'Provide a candidate URL or set url in viewportable.config.json',
+      );
     }
 
     if (explicitScan && resolved.baselineUrl) {
@@ -1436,7 +1442,7 @@ program
 
     if (resolved.changedFile.length > 0) {
       throw new ViewportableCliError(
-        '--changed-file requires routes or routeDiscovery in slice.config.json',
+        '--changed-file requires routes or routeDiscovery in viewportable.config.json',
       );
     }
 

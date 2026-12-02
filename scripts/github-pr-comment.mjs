@@ -238,7 +238,7 @@ async function readJsonOrNull(path) {
 
 async function main() {
   const reportPath = process.argv[2];
-  const agentEvidencePath = process.argv[3] || process.env.SLICE_AGENT_EVIDENCE_PATH;
+  const agentEvidencePath = process.argv[3] || process.env.VIEWPORTABLE_AGENT_EVIDENCE_PATH;
   const eventPath = process.env.GITHUB_EVENT_PATH;
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
@@ -265,10 +265,10 @@ async function main() {
   const body = renderPullRequestComment(
     report,
     {
-      artifactUrl: process.env.SLICE_ARTIFACT_URL,
+      artifactUrl: process.env.VIEWPORTABLE_ARTIFACT_URL,
       baselineSha: pullRequest.base?.sha,
       candidateSha: pullRequest.head?.sha,
-      engineRef: process.env.SLICE_ENGINE_REF || process.env.SLICE_ENGINE_REPOSITORY,
+      engineRef: process.env.VIEWPORTABLE_ENGINE_REF || process.env.VIEWPORTABLE_ENGINE_REPOSITORY,
     },
     agentEvidence,
   );

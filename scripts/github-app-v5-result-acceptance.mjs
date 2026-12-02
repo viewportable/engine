@@ -5,7 +5,7 @@ import { emptyState, MemoryStateStore } from '../apps/github-app/src/state.mjs';
 import { handleWebhook } from '../apps/github-app/src/webhooks.mjs';
 
 const root = path.resolve('.');
-const retainedRoot = path.join(root, '.slice/github-app-v5-result-acceptance');
+const retainedRoot = path.join(root, '.viewportable/github-app-v5-result-acceptance');
 const acceptancePath = path.join(retainedRoot, 'acceptance.json');
 
 function assert(condition, message) {

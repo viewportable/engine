@@ -10,7 +10,7 @@ permissions:
   checks: write
 
 concurrency:
-  group: slice-compare-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: viewportable-compare-${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -80,8 +80,8 @@ jobs:
         with:
           url: http://127.0.0.1:3001
           baseline-url: http://127.0.0.1:3000
-          out: .slice/compare
-          artifact-name: slice-structural-diff
+          out: .viewportable/compare
+          artifact-name: viewportable-structural-diff
           pr-comment: 'true'
           check-run: 'true'
           source-root: candidate

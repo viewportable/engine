@@ -6,7 +6,7 @@ import { closeDemoServer, startDemoServer } from './demo-server.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(root, 'dist', 'cli.mjs');
-const outRoot = path.join(root, '.slice', 'demo');
+const outRoot = path.join(root, '.viewportable', 'demo');
 
 function runCli(url, out) {
   return new Promise((resolve) => {
@@ -77,8 +77,8 @@ try {
       ' Viewportable Engine demo PASS\n' +
       '========================================\n\n' +
       'Reports:\n' +
-      '  .slice/demo/broken/results.json\n' +
-      '  .slice/demo/fixed/results.json\n\n' +
+      '  .viewportable/demo/broken/results.json\n' +
+      '  .viewportable/demo/fixed/results.json\n\n' +
       'To inspect the site yourself:\n' +
       '  npm run demo:serve\n\n' +
       'Then open:\n' +

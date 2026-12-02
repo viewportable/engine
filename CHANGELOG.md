@@ -4,6 +4,10 @@ All notable changes to Viewportable Engine are documented here.
 
 ## Unreleased
 
+- Standardize the active CLI/package, configuration, output, and workflow names on Viewportable; preserve historical release evidence and read-only legacy configuration support.
+
+## Unreleased
+
 ### Added
 
 - Structural base-vs-candidate comparison for sibling overlap and parent containment.

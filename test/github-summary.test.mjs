@@ -253,7 +253,7 @@ describe('GitHub summary', () => {
           mode: 'mixed',
           routeCount: 3,
           sources: [
-            { kind: 'config', source: 'slice.config.json#routes', discoveredRoutes: 1 },
+            { kind: 'config', source: 'viewportable.config.json#routes', discoveredRoutes: 1 },
             { kind: 'file', source: 'routes.txt', discoveredRoutes: 1 },
             { kind: 'sitemap', source: '/sitemap.xml', discoveredRoutes: 1 },
           ],

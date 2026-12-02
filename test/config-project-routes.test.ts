@@ -7,7 +7,7 @@ import { loadViewportableConfig } from '../src/config.js';
 describe('project routes config', () => {
   it('accepts a deterministic explicit origin-relative route set', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'viewportable-routes-config-'));
-    const configPath = path.join(root, 'slice.config.json');
+    const configPath = path.join(root, 'viewportable.config.json');
 
     try {
       await writeFile(

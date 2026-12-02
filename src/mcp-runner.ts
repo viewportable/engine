@@ -94,7 +94,7 @@ export async function runEngineForMcp({
   spawnImpl?: typeof spawn;
 }): Promise<EngineMcpRun> {
   const mode = baselineUrl ? 'compare' : 'scan';
-  const outDir = await createOutDir(options.outBase ?? '.slice/mcp', mode);
+  const outDir = await createOutDir(options.outBase ?? '.viewportable/mcp', mode);
   const defaultResultName = baselineUrl ? 'structural-diff.json' : 'results.json';
   const args = buildEngineArgs({ candidateUrl, baselineUrl, outDir, options });
 

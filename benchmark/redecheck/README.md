@@ -76,10 +76,10 @@ The command:
 Outputs:
 
 ```text
-.slice/benchmarks/redecheck/oracle.json
-.slice/benchmarks/redecheck/results.json
-.slice/benchmarks/redecheck/summary.md
-.slice/benchmarks/redecheck/pages/*/results.json
+.viewportable/benchmarks/redecheck/oracle.json
+.viewportable/benchmarks/redecheck/results.json
+.viewportable/benchmarks/redecheck/summary.md
+.viewportable/benchmarks/redecheck/pages/*/results.json
 ```
 
 ## Benchmark principles

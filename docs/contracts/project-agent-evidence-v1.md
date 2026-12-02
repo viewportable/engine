@@ -39,10 +39,10 @@ records the aggregate exit code.
 
 ## Artifacts
 
-For an output directory such as `.slice`:
+For an output directory such as `.viewportable`:
 
 ```text
-.slice/
+.viewportable/
   project-results.json
   agent-evidence.json
   routes/

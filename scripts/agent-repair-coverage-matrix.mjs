@@ -7,8 +7,8 @@ import { spawn } from 'node:child_process';
 
 const root = path.resolve('.');
 const fixtureRoot = path.join(root, 'test/fixtures');
-const repairAcceptancePath = path.join(root, '.slice/build-tool-agent-repair/acceptance.json');
-const retainedRoot = path.join(root, '.slice/agent-repair-coverage-matrix');
+const repairAcceptancePath = path.join(root, '.viewportable/build-tool-agent-repair/acceptance.json');
+const retainedRoot = path.join(root, '.viewportable/agent-repair-coverage-matrix');
 const acceptancePath = path.join(retainedRoot, 'acceptance.json');
 
 function assert(condition, message) {

@@ -21,7 +21,7 @@ const pagesDir = path.join(cacheRoot, 'pages');
 const archivePath = path.join(cacheRoot, 'results-archive.md');
 const sourcesPath = path.join(repoRoot, 'benchmark', 'redecheck', 'sources.json');
 const reviewPath = path.join(repoRoot, 'benchmark', 'redecheck', 'review.json');
-const outputRoot = path.join(repoRoot, '.slice', 'benchmarks', 'redecheck');
+const outputRoot = path.join(repoRoot, '.viewportable', 'benchmarks', 'redecheck');
 const pageOutputRoot = path.join(outputRoot, 'pages');
 const cliPath = path.join(repoRoot, 'dist', 'cli.mjs');
 

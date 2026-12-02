@@ -60,7 +60,7 @@ function runCli(url, args) {
 }
 
 async function runScenario(baseUrl, scenario) {
-  const out = await mkdtemp(path.join(tmpdir(), 'slice-lab-'));
+  const out = await mkdtemp(path.join(tmpdir(), 'viewportable-lab-'));
 
   try {
     process.stdout.write(`\n=== ${scenario.name} ===\n`);

@@ -6,7 +6,7 @@ import { closeDemoServer, startPreferredDemoServer } from './demo-server.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(root, 'dist', 'cli.mjs');
-const outDir = path.join(root, '.slice', 'demo-responsively');
+const outDir = path.join(root, '.viewportable', 'demo-responsively');
 const widths = '320,390,430,742,743,744,768,1024';
 const shouldOpenResponsively = !process.argv.includes('--no-open');
 const shouldExitAfterScan = process.argv.includes('--once');
@@ -207,9 +207,9 @@ try {
         .map((viewport) => '    ' + viewport.width + 'px  ' + viewport.status.toUpperCase())
         .join('\n') +
       '\n' +
-      '  Viewportable Engine report: .slice/demo-responsively/results.json\n\n' +
+      '  Viewportable Engine report: .viewportable/demo-responsively/results.json\n\n' +
       'For visual boundary verification in Responsively, import:\n' +
-      '  examples/responsively/slice-boundary-suite.json\n' +
+      '  examples/responsively/viewportable-boundary-suite.json\n' +
       'and activate the "Viewportable Engine Boundary 742-744" preview suite.\n\n' +
       'Fixed comparison:\n' +
       '  ' +
