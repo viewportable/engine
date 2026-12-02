@@ -51,6 +51,9 @@ jobs:
       - name: Validate npm package
         run: npm run validate:package
 
+      - name: CLI and MCP stdio smoke
+        run: node scripts/mcp-stdio-smoke.mjs
+
       - name: Validate release layout
         run: npm run validate:release:current
 

@@ -1256,6 +1256,9 @@ async function runSlice(url: string, options: RunOptions, renderOutput = true): 
 }
 
 const program = new Command();
+const [subcommand, ...subcommandArgs] = process.argv.slice(2);
+const explicitScan = subcommand === 'scan';
+const explicitCompare = subcommand === 'compare';
 
 program
   .name('slice')
@@ -1291,6 +1294,15 @@ program
   .action(async (url: string, options: CliOptions, command: Command) => {
     const loaded = await loadSliceConfig(options.config);
     const resolved = resolveRunOptions(command, options, loaded.config);
+
+    if (explicitScan && resolved.baselineUrl) {
+      throw new SliceCliError('Use viewportable compare for baseline comparison');
+    }
+    if (explicitCompare && !resolved.baselineUrl) {
+      throw new SliceCliError(
+        'viewportable compare requires --baseline-url or a configured baseline',
+      );
+    }
 
     if (resolved.baselineUrl) {
       if (resolved.changedFile.length > 0) {
@@ -1377,7 +1389,17 @@ program
   });
 
 try {
-  await program.parseAsync();
+  if (subcommand === 'mcp') {
+    if (subcommandArgs.length > 0) {
+      throw new SliceCliError('viewportable mcp does not accept arguments');
+    }
+    await import('./mcp.js');
+  } else if (explicitScan || explicitCompare) {
+    program.name(`viewportable ${subcommand}`);
+    await program.parseAsync(subcommandArgs, { from: 'user' });
+  } else {
+    await program.parseAsync();
+  }
 } catch (error) {
   if (error instanceof CommanderError && error.exitCode === 0) {
     process.exitCode = 0;
