@@ -27,6 +27,8 @@ An ADR records:
 Current:
 
 - [ADR-0001: Standards-first architecture with an internal Surface IR](adr/0001-standards-first-surface-ir.md)
+- [ADR-0002: GitHub App check ownership](adr/0002-github-app-check-ownership.md)
+- [ADR-0003: Unified product identity, shared capture and distribution](adr/0003-unified-product-distribution.md)
 
 ### Research - `docs/research/`
 
@@ -46,6 +48,7 @@ Current:
 - [ReDeCheck research](research/REDECHECK.md)
 - [Protocol and interchange survey](research/PROTOCOLS_AND_INTERCHANGE.md)
 - [SARIF and runtime UI findings](research/SARIF_RUNTIME_UI.md)
+- [Source-aware real React agent acceptance](research/SOURCE_AWARE_AGENT_ACCEPTANCE.md) (historical experiment, PR #51)
 
 ### RFCs - `docs/rfcs/`
 
