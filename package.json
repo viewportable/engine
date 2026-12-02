@@ -13,6 +13,7 @@
     "url": "git+https://github.com/viewportable/engine.git"
   },
   "bin": {
+    "viewportable": "./dist/cli.mjs",
     "slice": "./dist/cli.mjs",
     "viewportable-mcp": "./dist/mcp.mjs"
   },

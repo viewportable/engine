@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .slice/
+.viewportable/
 .release/
 *.tgz
 .DS_Store

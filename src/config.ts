@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { isOriginRelativeProjectRoute } from './project-route.js';
@@ -127,6 +127,8 @@ const routeImpactRuleSchema = z
 
 const sliceConfigSchema = z
   .object({
+    url: z.url().optional(),
+    baseline: z.object({ directory: z.string().min(1) }).strict().optional(),
     widths: z.array(z.number().int().positive()).min(1).optional(),
     height: z.number().int().positive().optional(),
     out: z.string().min(1).optional(),
@@ -190,7 +192,25 @@ function isEnoent(error: unknown): boolean {
 }
 
 export async function loadSliceConfig(explicitPath?: string): Promise<LoadedSliceConfig> {
-  const configPath = path.resolve(explicitPath ?? DEFAULT_CONFIG_FILENAME);
+  let discoveredPath = DEFAULT_CONFIG_FILENAME;
+  if (!explicitPath) {
+    const exists = async (filename: string): Promise<boolean> => {
+      try {
+        await access(filename);
+        return true;
+      } catch (error) {
+        if (isEnoent(error)) return false;
+        throw error;
+      }
+    };
+    if (await exists('viewportable.config.json')) {
+      if (await exists(DEFAULT_CONFIG_FILENAME)) {
+        throw new Error('Multiple configuration files found; use --config explicitly');
+      }
+      discoveredPath = 'viewportable.config.json';
+    }
+  }
+  const configPath = path.resolve(explicitPath ?? discoveredPath);
   let content: string;
 
   try {
