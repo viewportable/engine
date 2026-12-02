@@ -111,3 +111,28 @@ The benchmark-driven ReDeCheck sequence is tracked in `ROADMAP.md` and `docs/res
 - Changed-Scope V1 accepts explicit repo-path -> route mappings. Unknown impact broadens to the full configured route set instead of skipping verification.
 - Repo route files and same-origin sitemap urlsets are now implemented as bounded discovery inputs. Framework manifests and constrained crawl remain later discovery inputs.
 - Efficiency is part of product value, not only CI optimization.
+
+
+## Deferred roadmap research - 2026-12-02
+
+These preserve discussion decisions without creating near-term implementation commitments. ADR-0003 and the current roadmap govern release work.
+
+### Desktop runtime, lifecycle and performance
+
+- Keep Electron + React/TypeScript + Chromium/CDP. Preserve actual WebContentsView evidence, DPR/touch/coarse-pointer/hover semantics and truthful Fit, Proportional and future calibrated True 1:1 modes. No Tauri 2 migration: system webviews do not provide equivalent Chromium-specific rendering/emulation. Evaluate Tauri CEF/native Rust shell or web + local agent only after stable multi-view/runtime APIs, emulation and interaction parity, security/packaging support and meaningful end-to-end benchmarks.
+- Benchmark startup, CPU, memory, responsiveness and scaling across realistic viewport counts. Investigate active/background/frozen/snapshot/unloaded lifecycle states only where platform support preserves correctness and state; never present a stale screenshot as a live viewport. Desktop capture parity, debugger detach/recovery and pinned engine integration are tracked in Desktop #3.
+
+### Multi-engine compatibility
+
+- After the Chromium portable DOM vs CDP parity gate (#79), experiment with Playwright WebKit on macOS and Linux, then Firefox. Label WebKit as Safari proxy, not actual iOS Safari; record browser build/OS/fonts/device configuration. Electron Chromium remains the live interactive workspace; additional engines can initially be captured previews with explicit refresh and provenance. Do not embed WebKit or synchronize cross-engine interactions before demonstrated need.
+- Fixtures: viewport/DPR/touch, Grid/Flexbox/container queries, dynamic viewport units, safe-area behavior, fonts/form controls, sticky/overflow/clipping, transformed geometry, DOM capture, runtime errors and existing detector outcomes. Compare equivalent elements with labeled matching accuracy and false-discovery review; differences are not automatically defects. Keep unsupported evaluation explicit in V6. Semantic geometry/visibility/overflow/CSS support/typography/runtime/network divergences are candidate families, not commitments. Interaction replay needs equivalent state/auth and explicit capability support. Prioritize semantic evidence over screenshot/pixel diffs, which are optional supporting evidence.
+
+### Rust performance lab (conditional)
+
+- Profile the current TypeScript implementation first; benchmark TS vs Rust native vs WASM only for measured hot paths (snapshot parsing, tree processing, spatial index, overlap/overflow, image processing/compression, parallel throughput). Measure startup, wall-clock, CPU, peak RAM, throughput, serialization/IPC overhead, correctness and maintenance cost on representative fixtures. Candidate adoption gates: >=2x computational throughput, >=25% end-to-end improvement, or >=30% memory reduction where memory is the actual bottleneck, with full agreed correctness parity and justified maintenance cost. These are proposed gates, not benchmark results. No rewrite of Electron or Playwright orchestration.
+
+### Reports, distribution and fidelity
+
+- Local standalone HTML/web report viewer first if users need sharing; then project/history/team features, optional cloud workers and scheduled scans only after demand. Do not require cloud accounts for local CLI/Desktop. Cloud App ownership remains governed by ADR-0002.
+- Progressive verification: Chromium emulation, Playwright WebKit on supported OS (Safari proxy), iOS Simulator/Safari on macOS, physical iOS/Android or external device provider. Verify capture/control feasibility and fidelity; no own device farm requirement. Browser provider abstractions emerge from working implementations, not speculative universal APIs.
+- Future CLI/MCP capabilities such as explain/verify/inspect/capabilities, standalone HTML reports and SARIF where source evidence is trustworthy; no independent detector implementations. Agent and CI repair loops, baseline-free scan and committed semantic compare remain core. Keep user onboarding and feedback ahead of expansion.
