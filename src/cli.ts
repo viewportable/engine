@@ -1279,7 +1279,11 @@ program
   .argument(explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>', 'candidate URL (or config.url)')
   .option('--widths <list>', 'viewport widths separated by commas', DEFAULT_WIDTHS.join(','))
   .option('--height <n>', 'viewport height', String(DEFAULT_HEIGHT))
-  .option('--out <dir>', 'artifact output directory', DEFAULT_OUT_DIR)
+  .option(
+    '--out <dir>',
+    'artifact output directory',
+    explicitCompare || explicitBaselineUpdate ? '.viewportable' : DEFAULT_OUT_DIR,
+  )
   .option('--json', 'print JSON to stdout instead of the table', false)
   .option('--no-boundary', 'skip binary boundary search')
   .option('--timeout <ms>', 'page load timeout', String(DEFAULT_TIMEOUT_MS))
@@ -1297,7 +1301,7 @@ program
   .option('--baseline-url <url>', 'explicit live-to-live comparison instead of a stored baseline')
   .option('--baseline-dir <dir>', 'stored baseline directory (default viewportable/baselines)')
   .option('--ready-selector <selector>', 'require a visible selector before scanning')
-  .option('--config <path>', 'project config path; defaults to slice.config.json when present')
+  .option('--config <path>', 'project config path; discovers viewportable.config.json or legacy config')
   .option(
     '--changed-file <path>',
     'repo-relative changed file used for conservative project route selection; repeatable',
@@ -1310,17 +1314,23 @@ program
     const resolved = resolveRunOptions(command, options, loaded.config);
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
     const url = urlArg ?? loaded.config.url;
-    if (!url) throw new SliceCliError('Provide a candidate URL or set url in viewportable.config.json');
+    if (!url) {
+      throw new SliceCliError('Provide a candidate URL or set url in viewportable.config.json');
+    }
 
     if (explicitScan && resolved.baselineUrl) {
       throw new SliceCliError('Use viewportable compare for baseline comparison');
     }
     if (explicitBaselineUpdate || (explicitCompare && !resolved.baselineUrl)) {
       if (loaded.config.routes || loaded.config.routeDiscovery || resolved.changedFile.length > 0) {
-        throw new SliceCliError('Stored baselines currently support a single page; project baselines are not yet supported');
+        throw new SliceCliError(
+          'Stored baselines currently support a single page; project baselines are not yet supported',
+        );
       }
       if (explicitBaselineUpdate) {
-        if (resolved.baselineUrl) throw new SliceCliError('baseline update does not accept --baseline-url');
+        if (resolved.baselineUrl) {
+          throw new SliceCliError('baseline update does not accept --baseline-url');
+        }
         const directory = resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
         assertBaselineOutputSeparation(directory, resolved.out);
         const filename = await updateStoredBaseline(url, directory, {

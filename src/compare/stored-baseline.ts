@@ -156,7 +156,7 @@ export async function updateStoredBaseline(
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
     await installStabilization(runtime.context);
-    const captures = await navigateAndCapture(runtime, url, options);
+    const captures = await navigateAndCapture(runtime, url, options, true);
     const baseline = baselineSchema.parse({
       schemaVersion: 'viewportable.structural-baseline.v1',
       provenance: provenance(url, runtime.browser.version(), options),
@@ -199,7 +199,7 @@ export async function runStoredCompare(
       throw new Error(`Stored baseline provenance differs (${differences.join(', ')}); capture and compare in a matching environment`);
     }
     await installStabilization(runtime.context);
-    const candidateCaptures = await navigateAndCapture(runtime, candidateUrl, options);
+    const candidateCaptures = await navigateAndCapture(runtime, candidateUrl, options, true);
     const viewports = baseline.surfaces.map((stored) => {
       const candidate = candidateCaptures.get(stored.viewport.width);
       if (!candidate) throw new Error('Missing candidate capture');

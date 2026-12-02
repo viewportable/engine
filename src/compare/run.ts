@@ -53,9 +53,10 @@ export async function navigateAndCapture(
   runtime: BrowserRuntime,
   url: string,
   options: StructuralCompareRunOptions,
+  requireComplete = false,
 ): Promise<Map<number, SurfaceSnapshot<LayoutNode>>> {
   const response = await runtime.page.goto(url, { timeout: options.timeoutMs });
-  if (!response?.ok()) {
+  if (requireComplete && !response?.ok()) {
     throw new Error(`Could not capture page: HTTP ${response?.status() ?? 'no response'}`);
   }
 
@@ -74,7 +75,7 @@ export async function navigateAndCapture(
       width,
       height: options.height,
     });
-    if (capture.nodes.length === 0) {
+    if (requireComplete && capture.nodes.length === 0) {
       throw new Error(`Empty structural capture for viewport ${width}px`);
     }
     captures.set(width, capture);

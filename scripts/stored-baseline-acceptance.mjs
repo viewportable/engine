@@ -53,6 +53,10 @@ try {
   assert.equal(report.summary.boundaryProbes, 0);
   assert.ok(report.findings.some((finding) => finding.type === 'disappearance' && finding.exactRange === null));
   assert.equal(await readFile(baselinePath, 'utf8'), approved);
+  broken = false;
+  const repaired = await run(['compare', '--json']);
+  assert.equal(repaired.code, 0, repaired.stderr);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
   await writeFile(configPath, JSON.stringify({ ...config, widths: [375] }));
   const mismatch = await run(['compare', '--json']);
   assert.equal(mismatch.code, 2);
