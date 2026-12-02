@@ -14,6 +14,7 @@
   },
   "bin": {
     "slice": "./dist/cli.mjs",
+    "viewportable": "./dist/cli.mjs",
     "viewportable-mcp": "./dist/mcp.mjs"
   },
   "files": [
