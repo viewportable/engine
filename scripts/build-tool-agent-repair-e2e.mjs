@@ -354,7 +354,7 @@ try {
   async function compare(phase) {
     const call = await client.callTool(
       {
-        name: 'viewportable_compare',
+        name: 'compare',
         arguments: {
           baselineUrl: `${fixtureServer.baseUrl}/baseline.html`,
           candidateUrl: `${fixtureServer.baseUrl}/candidate.html`,

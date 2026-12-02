@@ -3,7 +3,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const root = path.resolve('.');
-const repairAcceptancePath = path.join(root, '.viewportable/build-tool-scan-agent-repair/acceptance.json');
+const repairAcceptancePath = path.join(
+  root,
+  '.viewportable/build-tool-scan-agent-repair/acceptance.json',
+);
 const retainedRoot = path.join(root, '.viewportable/scan-agent-repair-coverage-matrix');
 const acceptancePath = path.join(retainedRoot, 'acceptance.json');
 

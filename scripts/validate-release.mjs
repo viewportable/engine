@@ -27,10 +27,6 @@ if (packageJson.bin?.viewportable !== './dist/cli.mjs') {
   throw new Error('package.json must expose ./dist/cli.mjs as bin.viewportable');
 }
 
-if (packageJson.bin?.['viewportable-mcp'] !== './dist/mcp.mjs') {
-  throw new Error('package.json must expose ./dist/mcp.mjs as bin.viewportable-mcp');
-}
-
 if (packageJson.license !== 'AGPL-3.0-only') {
   throw new Error('package.json license must be AGPL-3.0-only');
 }

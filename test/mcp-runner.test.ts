@@ -11,14 +11,14 @@ describe('Viewportable MCP runner', () => {
   it('registers scan and compare tools with explicit schemas', () => {
     const server = createViewportableMcpServer();
 
-    expect(server.toolInputSchemaJson('viewportable_scan')).toMatchObject({
+    expect(server.toolInputSchemaJson('scan')).toMatchObject({
       type: 'object',
       properties: {
         url: { type: 'string' },
       },
       required: ['url'],
     });
-    expect(server.toolInputSchemaJson('viewportable_compare')).toMatchObject({
+    expect(server.toolInputSchemaJson('compare')).toMatchObject({
       type: 'object',
       properties: {
         baselineUrl: { type: 'string' },

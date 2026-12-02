@@ -60,7 +60,7 @@ The benchmark-driven ReDeCheck sequence is tracked in `ROADMAP.md` and `docs/res
 ### MCP server
 
 - Status: V1 complete
-- Local stdio integration now exposes `viewportable_scan` and `viewportable_compare` through the official MCP TypeScript SDK.
+- Local stdio integration now exposes `scan` and `compare` through the official MCP TypeScript SDK.
 - V1 deliberately reuses the built production CLI/report path instead of introducing a second execution implementation.
 - Compact tool responses return agent-relevant evidence while full reports remain under `.viewportable/mcp/`.
 - `explain` and `reproduce` remain candidates; add them only after real agent usage shows a stable semantic contract.

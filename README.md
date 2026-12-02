@@ -178,8 +178,8 @@ Viewportable Engine includes a local stdio MCP server that exposes the same prod
 V1 tools:
 
 ```text
-viewportable_scan
-viewportable_compare
+scan
+compare
 ```
 
 The MCP layer does **not** reimplement detection. Each tool invokes the built `viewportable` CLI, reads the same `results.json` or `structural-diff.json`, returns a compact structured result to the agent, and retains the full evidence under:
@@ -194,7 +194,7 @@ Build and start it from this repository:
 ```bash
 npm ci
 npm run build
-node dist/mcp.mjs
+node dist/cli.mjs mcp
 ```
 
 A generic local MCP client configuration can launch the server with:
@@ -202,7 +202,7 @@ A generic local MCP client configuration can launch the server with:
 ```json
 {
   "command": "node",
-  "args": ["/absolute/path/to/viewportable-engine/dist/mcp.mjs"]
+  "args": ["/absolute/path/to/viewportable-engine/dist/cli.mjs", "mcp"]
 }
 ```
 
@@ -245,7 +245,7 @@ Agents must treat `finding.repair` as authoritative and must not recreate the el
 
 See [Canonical Agent Evidence Contract V5](docs/contracts/agent-evidence-v5.md). The [V4](docs/contracts/agent-evidence-v4.md), [V3](docs/contracts/agent-evidence-v3.md), [V2](docs/contracts/agent-evidence-v2.md), and [V1](docs/contracts/agent-evidence-v1.md) contracts remain available as compatibility boundaries.
 
-`viewportable_compare` returns introduced canonical `findings[]` directly to the agent; resolved evidence remains in the retained full structural report. `viewportable_scan` returns failing viewports and canonical root causes for a single page. When its config contains `routes` or `routeDiscovery`, it returns the project evidence envelope with one strict V5 payload per selected route while retaining every route report.
+`compare` returns introduced canonical `findings[]` directly to the agent; resolved evidence remains in the retained full structural report. `scan` returns failing viewports and canonical root causes for a single page. When its config contains `routes` or `routeDiscovery`, it returns the project evidence envelope with one strict V5 payload per selected route while retaining every route report.
 
 ### Real build-tool source-map acceptance
 
@@ -287,7 +287,7 @@ read_source_range        # max 5 lines, bounded byte budget
   ↓
 replace_source_line      # attributed line only, exactly one write
   ↓
-rebuild_and_compare      # Sass + Vite + viewportable_compare
+rebuild_and_compare      # Sass + Vite + compare
   ↓
 0 findings
 ```
@@ -325,7 +325,7 @@ The manual **Real Build-Tool Agent Repair** workflow accepts a `min-width` or `w
 Scan mode now carries the same deterministic location chain for horizontal-overflow root causes:
 
 ```text
-viewportable_scan
+scan
   ↓
 horizontal-overflow finding
   ↓
@@ -339,7 +339,7 @@ narrow source edit
   ↓
 production rebuild
   ↓
-viewportable_scan
+scan
   ↓
 clean
 ```
@@ -361,7 +361,7 @@ The matrix uses the same Sass/Vite fixture project as compare-mode acceptance bu
 - `min-width: 700px` from `Scan.source.scss`;
 - fixed `width: 700px` from `Scan.width.source.scss`.
 
-For each scenario the harness calls only `viewportable_scan`, requires V5 to mark the grouped finding repairable and retain its V4 authored evidence, reads only a small range around that location, changes exactly one SCSS line, rebuilds production assets, and requires a clean rescan.
+For each scenario the harness calls only `scan`, requires V5 to mark the grouped finding repairable and retain its V4 authored evidence, reads only a small range around that location, changes exactly one SCSS line, rebuilds production assets, and requires a clean rescan.
 
 ### MCP golden agent flow
 
@@ -376,7 +376,7 @@ It performs one continuous agent-style lifecycle:
 ```text
 MCP client connects over stdio
         ↓
-viewportable_compare
+compare
         ↓
 broken candidate
         ↓
@@ -387,7 +387,7 @@ candidate is fixed
         ↓
 same MCP connection
         ↓
-viewportable_compare
+compare
         ↓
 0 findings
 ```
@@ -727,7 +727,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: slice-${{ github.workflow }}-${{ github.ref }}
+  group: viewportable-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

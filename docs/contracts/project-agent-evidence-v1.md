@@ -76,7 +76,7 @@ All resulting routes must begin with exactly one `/`, are deduplicated determini
 
 ## MCP and GitHub
 
-`viewportable_scan` automatically returns the project envelope when its supplied config contains
+`scan` automatically returns the project envelope when its supplied config contains
 `routes`. Single-page scans continue returning V5 directly.
 
 The composite GitHub Action exposes `project-results.json` as `result_path`, the project envelope

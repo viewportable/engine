@@ -114,7 +114,7 @@ These currently return `unsupported-finding` even if future internal evidence ha
 
 ## MCP behavior
 
-`viewportable_scan` and `viewportable_compare` publish V5 as their structured output schema.
+`scan` and `compare` publish V5 as their structured output schema.
 
 MCP instructions explicitly define `finding.repair` as authoritative. Consumers should not recreate the eligibility algorithm by inspecting `source`, `location`, or `authoredLocation` themselves.
 

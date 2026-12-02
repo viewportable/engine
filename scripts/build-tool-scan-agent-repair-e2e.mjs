@@ -200,7 +200,7 @@ try {
   async function scan(phase) {
     const call = await client.callTool(
       {
-        name: 'viewportable_scan',
+        name: 'scan',
         arguments: {
           url: `${fixtureServer.baseUrl}/scan.html`,
           widths: [320, 375, 430, 520],
