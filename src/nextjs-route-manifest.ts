@@ -92,16 +92,10 @@ export function parseNextJsAppManifests({
 
     const route = routeMap[internalKey];
     if (route === undefined) {
-      throw new Error(
-        `Next.js app path is missing from ${appPathRoutesSource}: ${internalKey}`,
-      );
+      throw new Error(`Next.js app path is missing from ${appPathRoutesSource}: ${internalKey}`);
     }
 
-    if (
-      SKIP_APP_ROUTES.has(route) ||
-      isPagesApiRoute(route) ||
-      !isRenderableStaticRoute(route)
-    ) {
+    if (SKIP_APP_ROUTES.has(route) || isPagesApiRoute(route) || !isRenderableStaticRoute(route)) {
       continue;
     }
 

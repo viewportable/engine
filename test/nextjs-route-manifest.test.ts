@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  parseNextJsAppManifests,
-  parseNextJsPagesManifest,
-} from '../src/nextjs-route-manifest.js';
+import { parseNextJsAppManifests, parseNextJsPagesManifest } from '../src/nextjs-route-manifest.js';
 
 describe('Next.js route manifest adapter', () => {
   it('keeps only renderable static Pages Router paths', () => {
@@ -76,9 +73,7 @@ describe('Next.js route manifest adapter', () => {
         }),
         appPathRoutesContent: JSON.stringify({}),
       }),
-    ).toThrow(
-      'Next.js app path is missing from app-path-routes-manifest.json: /pricing/page',
-    );
+    ).toThrow('Next.js app path is missing from app-path-routes-manifest.json: /pricing/page');
   });
 
   it('rejects malformed manifest shapes instead of guessing', () => {
@@ -86,8 +81,8 @@ describe('Next.js route manifest adapter', () => {
       'Next.js route manifest must be an object',
     );
 
-    expect(() =>
-      parseNextJsPagesManifest(JSON.stringify({ '/about': 42 })),
-    ).toThrow('Next.js route manifest values must be strings');
+    expect(() => parseNextJsPagesManifest(JSON.stringify({ '/about': 42 }))).toThrow(
+      'Next.js route manifest values must be strings',
+    );
   });
 });

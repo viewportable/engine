@@ -227,5 +227,4 @@ describe('static route discovery', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
-
 });

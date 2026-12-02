@@ -1,10 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RouteDiscoveryConfig } from './config.js';
-import {
-  parseNextJsAppManifests,
-  parseNextJsPagesManifest,
-} from './nextjs-route-manifest.js';
+import { parseNextJsAppManifests, parseNextJsPagesManifest } from './nextjs-route-manifest.js';
 import { normalizeProjectRoute } from './project-route.js';
 
 export const MAX_ROUTE_DISCOVERY_SOURCE_BYTES = 1_000_000;
@@ -115,7 +112,10 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
-async function readOptionalDiscoveryFile(rootDir: string, filePath: string): Promise<string | null> {
+async function readOptionalDiscoveryFile(
+  rootDir: string,
+  filePath: string,
+): Promise<string | null> {
   const normalized = repoRelativeFilePath(filePath);
   const absoluteRoot = path.resolve(rootDir);
   const absolutePath = path.resolve(absoluteRoot, normalized);
@@ -401,8 +401,8 @@ export async function discoverProjectRoutes({
   const hasExplicit = explicitRoutes.length > 0;
   const hasDiscovery = Boolean(
     (discovery?.files?.length ?? 0) +
-      (discovery?.sitemaps?.length ?? 0) +
-      (discovery?.nextjs?.length ?? 0),
+    (discovery?.sitemaps?.length ?? 0) +
+    (discovery?.nextjs?.length ?? 0),
   );
 
   return {

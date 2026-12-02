@@ -96,10 +96,7 @@ const routeDiscoverySchema = z
   .strict()
   .refine(
     (value) =>
-      (value.files?.length ?? 0) +
-        (value.sitemaps?.length ?? 0) +
-        (value.nextjs?.length ?? 0) >
-      0,
+      (value.files?.length ?? 0) + (value.sitemaps?.length ?? 0) + (value.nextjs?.length ?? 0) > 0,
     {
       message: 'routeDiscovery requires at least one file, sitemap, or Next.js manifest source',
     },
