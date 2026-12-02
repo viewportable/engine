@@ -1276,7 +1276,10 @@ const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] ==
 program
   .name('slice')
   .description('Deterministic responsive QA for coding agents')
-  .argument(explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>', 'candidate URL (or config.url)')
+  .argument(
+    explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
+    'candidate URL (or config.url)',
+  )
   .option('--widths <list>', 'viewport widths separated by commas', DEFAULT_WIDTHS.join(','))
   .option('--height <n>', 'viewport height', String(DEFAULT_HEIGHT))
   .option(
@@ -1301,7 +1304,10 @@ program
   .option('--baseline-url <url>', 'explicit live-to-live comparison instead of a stored baseline')
   .option('--baseline-dir <dir>', 'stored baseline directory (default viewportable/baselines)')
   .option('--ready-selector <selector>', 'require a visible selector before scanning')
-  .option('--config <path>', 'project config path; discovers viewportable.config.json or legacy config')
+  .option(
+    '--config <path>',
+    'project config path; discovers viewportable.config.json or legacy config',
+  )
   .option(
     '--changed-file <path>',
     'repo-relative changed file used for conservative project route selection; repeatable',
@@ -1341,7 +1347,11 @@ program
           boundary: false,
           ...(resolved.readySelector ? { readySelector: resolved.readySelector } : {}),
         });
-        process.stdout.write(resolved.json ? `${JSON.stringify({ baselinePath: filename })}\n` : `Updated stored baseline: ${filename}\n`);
+        process.stdout.write(
+          resolved.json
+            ? `${JSON.stringify({ baselinePath: filename })}\n`
+            : `Updated stored baseline: ${filename}\n`,
+        );
         process.exitCode = 0;
         return;
       }

@@ -8,51 +8,65 @@ import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
 import { buildStructuralFindings } from './findings.js';
 import { aggregateStructuralChangeRanges } from './ranges.js';
-import { navigateAndCapture, type StructuralCompareReport, type StructuralCompareRunOptions } from './run.js';
+import {
+  navigateAndCapture,
+  type StructuralCompareReport,
+  type StructuralCompareRunOptions,
+} from './run.js';
 import { attributeStructuralFindingSources } from './source-attribution.js';
 import { compareStructuralSurfaces } from './structural-diff.js';
 
 export const DEFAULT_BASELINE_DIRECTORY = 'viewportable/baselines';
 const BASELINE_FILENAME = 'chromium.json';
 const positive = z.number().int().positive();
-const rect = z.object({
-  x: z.number(),
-  y: z.number(),
-  width: z.number().nonnegative(),
-  height: z.number().nonnegative(),
-}).strict();
-const node = z.object({
-  index: z.number().int().nonnegative(),
-  parentIndex: z.number().int().min(-1),
-  tagName: z.string(),
-  attributes: z.record(z.string(), z.string()),
-  rect,
-  styles: z.record(z.string(), z.string()),
-  paintOrder: z.number(),
-  isVisible: z.boolean(),
-  nthChild: positive.optional(),
-}).strict();
-const surface = z.object({
-  platform: z.literal('web'),
-  viewport: z.object({ width: positive, height: positive }).strict(),
-  capabilities: z.array(z.enum(['geometry', 'computed-styles', 'paint-order', 'tree'])),
-  nodes: z.array(node).min(1),
-}).strict();
-const baselineSchema = z.object({
-  schemaVersion: z.literal('viewportable.structural-baseline.v1'),
-  provenance: z.object({
-    engine: z.literal('chromium'),
-    browserVersion: z.string().min(1),
-    os: z.string(),
-    arch: z.string(),
-    collector: z.literal('cdp-structural-v1'),
-    deviceScaleFactor: z.literal(1),
-    targetKey: z.string().regex(/^[a-f0-9]{64}$/),
-    readySelector: z.string().nullable(),
-    waitMs: z.number().int().nonnegative(),
-  }).strict(),
-  surfaces: z.array(surface).min(1),
-}).strict();
+const rect = z
+  .object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number().nonnegative(),
+    height: z.number().nonnegative(),
+  })
+  .strict();
+const node = z
+  .object({
+    index: z.number().int().nonnegative(),
+    parentIndex: z.number().int().min(-1),
+    tagName: z.string(),
+    attributes: z.record(z.string(), z.string()),
+    rect,
+    styles: z.record(z.string(), z.string()),
+    paintOrder: z.number(),
+    isVisible: z.boolean(),
+    nthChild: positive.optional(),
+  })
+  .strict();
+const surface = z
+  .object({
+    platform: z.literal('web'),
+    viewport: z.object({ width: positive, height: positive }).strict(),
+    capabilities: z.array(z.enum(['geometry', 'computed-styles', 'paint-order', 'tree'])),
+    nodes: z.array(node).min(1),
+  })
+  .strict();
+const baselineSchema = z
+  .object({
+    schemaVersion: z.literal('viewportable.structural-baseline.v1'),
+    provenance: z
+      .object({
+        engine: z.literal('chromium'),
+        browserVersion: z.string().min(1),
+        os: z.string(),
+        arch: z.string(),
+        collector: z.literal('cdp-structural-v1'),
+        deviceScaleFactor: z.literal(1),
+        targetKey: z.string().regex(/^[a-f0-9]{64}$/),
+        readySelector: z.string().nullable(),
+        waitMs: z.number().int().nonnegative(),
+      })
+      .strict(),
+    surfaces: z.array(surface).min(1),
+  })
+  .strict();
 type Baseline = z.infer<typeof baselineSchema>;
 
 function targetKey(url: string): string {
@@ -61,10 +75,16 @@ function targetKey(url: string): string {
     throw new Error('Stored baselines require an HTTP(S) URL without embedded credentials');
   }
   // Match the same route across different deployment origins without storing URL parameters.
-  return createHash('sha256').update(target.pathname + target.search + target.hash).digest('hex');
+  return createHash('sha256')
+    .update(target.pathname + target.search + target.hash)
+    .digest('hex');
 }
 
-function provenance(url: string, version: string, options: StructuralCompareRunOptions): Baseline['provenance'] {
+function provenance(
+  url: string,
+  version: string,
+  options: StructuralCompareRunOptions,
+): Baseline['provenance'] {
   return {
     engine: 'chromium',
     browserVersion: version,
@@ -85,29 +105,44 @@ function minimalSurface(capture: SurfaceSnapshot<LayoutNode>): Baseline['surface
     platform: capture.platform,
     viewport: capture.viewport,
     capabilities: capture.capabilities,
-    nodes: capture.nodes.map(({ index, parentIndex, tagName, attributes, rect, styles, paintOrder, isVisible, nthChild }) => ({
-      index,
-      parentIndex,
-      tagName,
-      attributes: Object.fromEntries(
-        Object.entries(attributes).filter(([key]) =>
-          ['id', 'class', 'data-testid', 'data-test', 'data-qa', 'aria-hidden'].includes(key),
+    nodes: capture.nodes.map(
+      ({
+        index,
+        parentIndex,
+        tagName,
+        attributes,
+        rect,
+        styles,
+        paintOrder,
+        isVisible,
+        nthChild,
+      }) => ({
+        index,
+        parentIndex,
+        tagName,
+        attributes: Object.fromEntries(
+          Object.entries(attributes).filter(([key]) =>
+            ['id', 'class', 'data-testid', 'data-test', 'data-qa', 'aria-hidden'].includes(key),
+          ),
         ),
-      ),
-      rect,
-      styles: Object.fromEntries(
-        Object.entries(styles).filter(([key]) => ['position', 'transform'].includes(key)),
-      ),
-      paintOrder,
-      isVisible,
-      ...(nthChild === undefined ? {} : { nthChild }),
-    })),
+        rect,
+        styles: Object.fromEntries(
+          Object.entries(styles).filter(([key]) => ['position', 'transform'].includes(key)),
+        ),
+        paintOrder,
+        isVisible,
+        ...(nthChild === undefined ? {} : { nthChild }),
+      }),
+    ),
   });
 }
 
 function inside(first: string, second: string): boolean {
   const relative = path.relative(path.resolve(first), path.resolve(second));
-  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+  return (
+    relative === '' ||
+    (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))
+  );
 }
 
 export function assertBaselineOutputSeparation(directory: string, out: string): void {
@@ -122,7 +157,9 @@ async function readBaseline(directory: string): Promise<Baseline> {
     return baselineSchema.parse(JSON.parse(await readFile(filename, 'utf8')));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Cannot read stored baseline at ${filename}: ${reason}. Run viewportable baseline update on an approved revision.`);
+    throw new Error(
+      `Cannot read stored baseline at ${filename}: ${reason}. Run viewportable baseline update on an approved revision.`,
+    );
   }
 }
 
@@ -134,14 +171,18 @@ function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions
     options.widths.some((width) => !widths.includes(width)) ||
     baseline.surfaces.some((capture) => capture.viewport.height !== options.height)
   ) {
-    throw new Error('Stored baseline viewport matrix differs from requested matrix; update on an approved revision');
+    throw new Error(
+      'Stored baseline viewport matrix differs from requested matrix; update on an approved revision',
+    );
   }
   for (const capture of baseline.surfaces) {
     const indices = new Set(capture.nodes.map((item) => item.index));
     if (
       indices.size !== capture.nodes.length ||
       capture.nodes.some((item) => item.parentIndex !== -1 && !indices.has(item.parentIndex)) ||
-      ['geometry', 'computed-styles', 'tree'].some((capability) => !capture.capabilities.some((value) => value === capability))
+      ['geometry', 'computed-styles', 'tree'].some(
+        (capability) => !capture.capabilities.some((value) => value === capability),
+      )
     ) {
       throw new Error('Stored baseline has incomplete structural evidence');
     }
@@ -192,11 +233,14 @@ export async function runStoredCompare(
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
     const actual = provenance(candidateUrl, runtime.browser.version(), options);
-    const differences = Object.keys(actual).filter((key) =>
-      actual[key as keyof typeof actual] !== baseline.provenance[key as keyof typeof actual],
+    const differences = Object.keys(actual).filter(
+      (key) =>
+        actual[key as keyof typeof actual] !== baseline.provenance[key as keyof typeof actual],
     );
     if (differences.length > 0) {
-      throw new Error(`Stored baseline provenance differs (${differences.join(', ')}); capture and compare in a matching environment`);
+      throw new Error(
+        `Stored baseline provenance differs (${differences.join(', ')}); capture and compare in a matching environment`,
+      );
     }
     await installStabilization(runtime.context);
     const candidateCaptures = await navigateAndCapture(runtime, candidateUrl, options, true);
@@ -216,11 +260,13 @@ export async function runStoredCompare(
       waitMs: options.waitMs,
     });
     const introducedChanges = viewports.reduce(
-      (sum, viewport) => sum + viewport.changes.filter((change) => change.direction === 'introduced').length,
+      (sum, viewport) =>
+        sum + viewport.changes.filter((change) => change.direction === 'introduced').length,
       0,
     );
     const resolvedChanges = viewports.reduce(
-      (sum, viewport) => sum + viewport.changes.filter((change) => change.direction === 'resolved').length,
+      (sum, viewport) =>
+        sum + viewport.changes.filter((change) => change.direction === 'resolved').length,
       0,
     );
     const filename = path.join(directory, BASELINE_FILENAME);

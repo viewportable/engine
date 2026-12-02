@@ -128,7 +128,10 @@ const routeImpactRuleSchema = z
 const sliceConfigSchema = z
   .object({
     url: z.url().optional(),
-    baseline: z.object({ directory: z.string().min(1) }).strict().optional(),
+    baseline: z
+      .object({ directory: z.string().min(1) })
+      .strict()
+      .optional(),
     widths: z.array(z.number().int().positive()).min(1).optional(),
     height: z.number().int().positive().optional(),
     out: z.string().min(1).optional(),
