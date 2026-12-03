@@ -138,14 +138,14 @@ try {
   assert.equal(existsSync(browserCache), false, 'Readiness checks must not install browsers');
 
   // Explicit remediation in the same isolated cache, not the workspace browser cache.
-  const install = spawnSync(executable, ['install', 'chromium'], {
+  const remediation = spawnSync(executable, ['install', 'chromium'], {
     cwd: cliProject,
     env: emptyCacheEnv,
     encoding: 'utf8',
     timeout: 330_000,
     maxBuffer: 16 * 1024 * 1024,
   });
-  assert.equal(install.status, 0, install.stderr || install.stdout);
+  assert.equal(remediation.status, 0, remediation.stderr || remediation.stdout);
   assert.ok(existsSync(browserCache));
   const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject, emptyCacheEnv));
   assert.equal(ready.ready, true);
