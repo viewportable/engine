@@ -495,6 +495,25 @@ jobs:
           if curl -fsS --max-time 1 http://127.0.0.1:4176/; then exit 1; fi
           sed -i 's/4176/4177/' .viewportable/action-project-fixture/config.json
 
+      # Bootstrap only: these files come from the synthetic local fixture, not customer data.
+      - name: Export browser-captured baseline fixtures
+        run: |
+          for file in viewportable/test-baselines/chromium.json viewportable/project-test-baselines/chromium.project.json; do
+            sha256sum "$file"
+            printf 'BASELINE_FIXTURE_BEGIN %s\n' "$file"
+            cat "$file"
+            printf 'BASELINE_FIXTURE_END %s\n' "$file"
+          done
+
+      - name: Upload browser-captured baseline fixtures
+        uses: actions/upload-artifact@v7
+        with:
+          name: viewportable-browser-captured-baselines
+          path: |
+            viewportable/test-baselines/chromium.json
+            viewportable/project-test-baselines/chromium.project.json
+          if-no-files-found: error
+
       - name: GitHub Action project baseline regression
         id: project-red
         continue-on-error: true
