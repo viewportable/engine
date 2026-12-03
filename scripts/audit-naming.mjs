@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
   .split('\0')
   .filter(Boolean);
-const active = /^(?:src\/|scripts\/|test\/|apps\/|examples\/|\.github\/workflows\/|action\.yml$|package(?:-lock)?\.json$)/;
-const retired = /@viewportable\/slice\b|\bSLICE_[A-Z_]+\b|\b(?:SliceConfig|LoadedSliceConfig|SliceResults|SliceCliError|loadSliceConfig|runSlice)\b|\bslice\.config\.json\b|\.slice(?:\/|['"`])|\bviewportable_(?:scan|compare)\b|\bviewportable-mcp\b|\bslice-(?:action|release|results|boundary)\b/;
+const active =
+  /^(?:src\/|scripts\/|test\/|apps\/|examples\/|\.github\/workflows\/|action\.yml$|package(?:-lock)?\.json$)/;
+const retired =
+  /@viewportable\/slice\b|\bSLICE_[A-Z_]+\b|\b(?:SliceConfig|LoadedSliceConfig|SliceResults|SliceCliError|loadSliceConfig|runSlice)\b|\bslice\.config\.json\b|\.slice(?:\/|['"`])|\bviewportable_(?:scan|compare)\b|\bviewportable-mcp\b|\bslice-(?:action|release|results|boundary)\b/;
 const exceptions = new Map([
   ['src/config.ts', /const LEGACY_CONFIG_FILENAME/],
   ['scripts/github-annotations.mjs', /Exclude historical generated reports/],
