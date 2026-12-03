@@ -143,7 +143,19 @@ try {
     // Keep the in-process HTTP fixture responsive while the CLI navigates.
     const scan = await promisify(execFile)(
       process.execPath,
-      [cli, 'scan', url, '--widths', '390', '--height', '900', '--wait', '0', '--no-boundary', '--json'],
+      [
+        cli,
+        'scan',
+        url,
+        '--widths',
+        '390',
+        '--height',
+        '900',
+        '--wait',
+        '0',
+        '--no-boundary',
+        '--json',
+      ],
       { env, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
     );
     assert.ok(JSON.parse(scan.stdout).summary);
