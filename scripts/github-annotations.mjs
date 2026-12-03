@@ -184,7 +184,8 @@ function sourceSuffixes(authored) {
 
 const SOURCE_SCAN_SKIPPED_DIRS = new Set([
   '.git',
-  '.slice',
+  '.viewportable',
+  '.slice', // Exclude historical generated reports as well.
   'node_modules',
   'coverage',
   'dist',

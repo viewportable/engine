@@ -33,6 +33,9 @@ jobs:
         run: npm ci --ignore-scripts
 
       # Fast deterministic gates first. Browser setup does not start unless these pass.
+      - name: Audit active naming
+        run: node scripts/audit-naming.mjs
+
       - name: Format check
         run: npm run fmt:check
 

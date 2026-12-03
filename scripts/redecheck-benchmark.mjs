@@ -267,7 +267,7 @@ function renderSummary(report) {
     `- Corpus pages scanned: **${report.summary.pagesScanned}/${report.summary.corpusPages}**`,
     `- Sampled viewport renders: **${report.summary.viewportsChecked}**`,
     `- Raw Engine issues emitted: **${report.summary.rawIssues}**`,
-    `- Aggregate Engine scan time: **${(report.summary.sliceDurationMs / 1000).toFixed(1)}s**`,
+    `- Aggregate Engine scan time: **${(report.summary.engineDurationMs / 1000).toFixed(1)}s**`,
     '',
     '## Small-range overlap research gate',
     '',
@@ -809,7 +809,7 @@ const report = {
       0,
     ),
     rawIssues: successfulRuns.reduce((sum, run) => sum + (run.result.summary?.totalIssues ?? 0), 0),
-    sliceDurationMs: successfulRuns.reduce(
+    engineDurationMs: successfulRuns.reduce(
       (sum, run) => sum + (run.result.summary?.durationMs ?? 0),
       0,
     ),

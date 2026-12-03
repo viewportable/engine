@@ -212,7 +212,11 @@ After package publication, the intended binary is:
 viewportable mcp
 ```
 
-The canonical entry point is `viewportable mcp`.
+The canonical entry point is `viewportable mcp`. The package remains private until release acceptance.
+
+### Migration from historical local builds
+
+Use `viewportable.config.json` and `.viewportable/` for new projects. The loader can still read an old `slice.config.json` when it is the only default config; if both exist, select one explicitly with `--config`. Existing `.slice/` artifacts are ignored, not migrated or deleted. The historical Openings benchmark continues using its pinned external harness interface. Historical research, tagged references and evidence schema IDs are unchanged. The public command and MCP tool names are not duplicated by legacy aliases.
 
 The tool contract preserves Engine semantics:
 
