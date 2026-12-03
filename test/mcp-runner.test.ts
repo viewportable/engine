@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createMcpDiagnostics } from '../src/mcp-diagnostics.js';
 import { createViewportableMcpServer } from '../src/mcp-server.js';
 import {
   buildEngineArgs,
@@ -8,6 +9,20 @@ import {
 } from '../src/mcp-runner.js';
 
 describe('Viewportable MCP runner', () => {
+  it('bounds diagnostics across chunks and marks truncation', () => {
+    const diagnostics = createMcpDiagnostics(8);
+    diagnostics.append('error: ');
+    diagnostics.append('123456789');
+    diagnostics.append('ignored');
+    expect(diagnostics.text()).toBe('error: 1\n[diagnostics truncated]');
+  });
+
+  it('preserves ordinary diagnostics without a truncation marker', () => {
+    const diagnostics = createMcpDiagnostics();
+    diagnostics.append('  setup failed\n');
+    expect(diagnostics.text()).toBe('setup failed');
+  });
+
   it('registers scan and compare tools with explicit schemas', () => {
     const server = createViewportableMcpServer();
 
