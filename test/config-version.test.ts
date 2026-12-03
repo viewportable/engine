@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -18,10 +18,28 @@ describe('versioned config', () => {
     ).toThrow('ignore.0');
   });
 
+  it('refuses a linked gitignore before creating a configuration', async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), 'viewportable-config-link-'));
+    try {
+      const target = path.join(cwd, 'ignore-target');
+      await writeFile(target, 'untouched');
+      await symlink(target, path.join(cwd, '.gitignore'));
+      await expect(initializeConfig(cwd)).rejects.toThrow('linked or non-regular .gitignore');
+      expect(await readFile(target, 'utf8')).toBe('untouched');
+      expect((await loadViewportableConfig(undefined, { cwd })).path).toBeNull();
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('rejects ambiguity and executable config by default, and never overwrites a config', async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'viewportable-config-version-'));
     try {
+      await writeFile(path.join(cwd, '.gitignore'), 'node_modules/');
       const json = await initializeConfig(cwd);
+      expect(await readFile(path.join(cwd, '.gitignore'), 'utf8')).toBe(
+        'node_modules/\n.viewportable/\n',
+      );
       expect((await loadViewportableConfig(undefined, { cwd })).config.configVersion).toBe(1);
       await expect(initializeConfig(cwd)).rejects.toThrow('already exists');
       const ts = path.join(cwd, 'viewportable.config.ts');

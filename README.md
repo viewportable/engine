@@ -667,7 +667,7 @@ If the selector does not become visible within `--timeout`, Viewportable Engine 
 
 ### Versioned configuration
 
-Run `viewportable init` to create a JSON configuration containing `configVersion: 1` and the versioned schema reference. Existing unversioned JSON is interpreted as V1. Unknown fields, unsupported versions and ambiguous discovery fail closed. The schema is generated from the same Zod validator and included in the package and tagged GitHub release assets; the release URL will become available when the initial release is published. Runtime cross-field refinements remain authoritative.
+Run `viewportable init` to create a JSON configuration containing `configVersion: 1` and the versioned schema reference, and add `.viewportable/` to the local `.gitignore` without discarding existing rules. If the config contains `url`, run `viewportable scan` without a positional URL. Existing unversioned JSON is interpreted as V1. Unknown fields, unsupported versions and ambiguous discovery fail closed. The schema is generated from the same Zod validator and included in the package and tagged GitHub release assets; the release URL will become available when the initial release is published. Runtime cross-field refinements remain authoritative.
 
 For trusted local projects only:
 

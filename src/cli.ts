@@ -1293,7 +1293,7 @@ program
     '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium, init',
   )
   .argument(
-    explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
+    explicitScan || explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
     'candidate URL (or config.url)',
   )
   .option('--widths <list>', 'viewport widths separated by commas', DEFAULT_WIDTHS.join(','))
