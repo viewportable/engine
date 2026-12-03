@@ -40,7 +40,13 @@ jobs:
         run: bash test/approved-baseline-extraction.sh
 
       - name: Format check
-        run: npm run fmt:check
+        run: |
+          if ! npm run fmt:check; then
+            # Show the precise required changes without accepting unformatted code.
+            npm run fmt
+            git diff --no-ext-diff
+            exit 1
+          fi
 
       - name: Lint
         run: npm run lint
