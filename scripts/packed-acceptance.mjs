@@ -125,16 +125,46 @@ try {
   assert.equal(missing.status, 2, missing.stderr);
   assert.equal(JSON.parse(missing.stdout).code, 'chromium-not-installed');
   assert.equal(existsSync(browserCache), false);
-  const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject));
+  const missingScan = spawnSync(
+    executable,
+    ['scan', 'http://127.0.0.1:1', '--widths', '390', '--json'],
+    { cwd: cliProject, env: emptyCacheEnv, encoding: 'utf8', timeout: 30_000 },
+  );
+  assert.equal(missingScan.status, 2, missingScan.stderr);
+  assert.match(missingScan.stderr, /viewportable install chromium/);
+  assert.equal(missingScan.stdout, '');
+  const smokeScript = join(root, 'scripts/mcp-stdio-smoke.mjs');
+  process.stdout.write(
+    run(process.execPath, [smokeScript, executable], cliProject, emptyCacheEnv),
+  );
+  assert.equal(existsSync(browserCache), false, 'Readiness checks must not install browsers');
+
+  // Explicit remediation in the same isolated cache, not the workspace browser cache.
+  const install = spawnSync(executable, ['install', 'chromium'], {
+    cwd: cliProject,
+    env: emptyCacheEnv,
+    encoding: 'utf8',
+    timeout: 330_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  assert.equal(install.status, 0, install.stderr || install.stdout);
+  assert.ok(existsSync(browserCache));
+  const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject, emptyCacheEnv));
   assert.equal(ready.ready, true);
-  process.stdout.write('Packed doctor: empty cache fails closed; installed Chromium ready\n');
+  assert.match(ready.version, /^\d+\./);
+  process.stdout.write('Packed doctor: empty cache, no hidden downloads, explicit remediation OK\n');
 
   for (const script of [
     'mcp-stdio-smoke.mjs',
     'stored-baseline-acceptance.mjs',
     'mcp-golden-agent.mjs',
   ]) {
-    const output = run(process.execPath, [join(root, 'scripts', script), executable], cliProject);
+    const output = run(
+      process.execPath,
+      [join(root, 'scripts', script), executable],
+      cliProject,
+      emptyCacheEnv,
+    );
     process.stdout.write(output);
   }
   process.stdout.write('Packed CLI and Engine lockstep acceptance PASS\n');

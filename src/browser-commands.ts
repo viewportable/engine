@@ -2,7 +2,10 @@ import { Command } from 'commander';
 import { browserReadinessError, installChromium } from './browser-readiness.js';
 import { launchBrowser } from './browser.js';
 
-export async function runBrowserCommand(command: 'doctor' | 'install', args: string[]): Promise<void> {
+export async function runBrowserCommand(
+  command: 'doctor' | 'install',
+  args: string[],
+): Promise<void> {
   if (command === 'doctor') {
     const doctor = new Command()
       .name('viewportable doctor')
@@ -14,7 +17,11 @@ export async function runBrowserCommand(command: 'doctor' | 'install', args: str
         try {
           const runtime = await launchBrowser({ width: 390, height: 900 });
           try {
-            result = { ready: true as const, browser: 'chromium', version: runtime.browser.version() };
+            result = {
+              ready: true as const,
+              browser: 'chromium',
+              version: runtime.browser.version(),
+            };
           } finally {
             await runtime.browser.close();
           }
