@@ -36,6 +36,9 @@ jobs:
       - name: Audit active naming
         run: node scripts/audit-naming.mjs
 
+      - name: Approved baseline extraction acceptance
+        run: bash test/approved-baseline-extraction.sh
+
       - name: Format check
         run: npm run fmt:check
 
