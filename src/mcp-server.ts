@@ -1,3 +1,4 @@
+import { ProjectCompareEvidenceV1Schema } from '@viewportable/engine/contracts/project-compare-evidence-v1';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { AgentEvidenceV5Schema } from './contracts/agent-evidence-v5.js';
@@ -39,6 +40,7 @@ const commonShape = {
 };
 
 const outputSchema = z.union([AgentEvidenceV5Schema, ProjectAgentEvidenceV1Schema]);
+const compareOutputSchema = z.union([AgentEvidenceV5Schema, ProjectCompareEvidenceV1Schema]);
 
 function toolResult(result: CanonicalMcpResult) {
   return {
@@ -60,7 +62,7 @@ export function createViewportableMcpServer({
     },
     {
       instructions:
-        'Use scan for one rendered application state or a bounded project route set from viewportable.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use compare against a stored baseline by default, or supply baselineUrl for live comparison. Stored comparison reports sampled widths only. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
+        'Use scan for one rendered application state or a bounded project route set from viewportable.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use compare against a stored baseline by default, or supply baselineUrl for live comparison. Stored comparison supports one page or an explicit complete project route list and reports sampled widths only. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
     },
   );
 
@@ -95,7 +97,7 @@ export function createViewportableMcpServer({
     {
       title: 'Compare responsive UI',
       description:
-        'Compare the candidate against an approved stored baseline by default, or an explicit live baseline URL. Stored mode reports sampled widths only. Returns introduced findings and retains the full report.',
+        'Compare the candidate against an approved stored baseline by default, or an explicit live baseline URL. Stored mode supports explicit complete project routes from config and reports sampled widths only. Returns introduced findings and retains the full report.',
       inputSchema: z.object({
         baselineUrl: z
           .string()
@@ -106,7 +108,7 @@ export function createViewportableMcpServer({
         baselineDir: z.string().min(1).optional().describe('Stored baseline directory override'),
         ...commonShape,
       }),
-      outputSchema,
+      outputSchema: compareOutputSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,

@@ -33,7 +33,13 @@ const contaminated = spawnSync(process.execPath, ['-e', 'console.log("injected b
 assert.equal(contaminated.status, 0);
 assert.throws(() => frame(contaminated.stdout));
 
+let projectState = 'broken';
 const server = createServer((request, response) => {
+  if (projectState === 'unavailable' && request.url === '/checkout') {
+    response.writeHead(503);
+    response.end('Unavailable');
+    return;
+  }
   response.setHeader('content-type', 'text/html');
   const broken = request.url === '/broken';
   response.end(
@@ -41,6 +47,7 @@ const server = createServer((request, response) => {
       (broken
         ? '<div id="wide" style="width:1200px">Wide</div>'
         : '<div id="wide" style="width:100px">Wide</div>') +
+      (projectState === 'repaired' ? '<button id="checkout">Checkout</button>' : '') +
       '</main></body></html>',
   );
 });
@@ -49,8 +56,10 @@ const url = 'http://127.0.0.1:' + server.address().port;
 const options = { widths: [390], height: 900, waitMs: 0, boundary: false };
 const baselineDir = await mkdtemp(join(tmpdir(), 'viewportable-stored-protocol-'));
 const config = join(baselineDir, 'candidate.json');
+const projectConfig = join(baselineDir, 'project.json');
 const storedOptions = { ...options, baselineDir };
 let approved;
+let approvedProject;
 if (!missingBrowser) {
   const reference = createServer((_request, response) => {
     response.setHeader('content-type', 'text/html');
@@ -81,6 +90,13 @@ if (!missingBrowser) {
       { env, timeout: 30_000 },
     );
     approved = await readFile(join(baselineDir, 'chromium.json'), 'utf8');
+    const project = { configVersion: 1, url: referenceUrl, routes: ['/', '/checkout'], widths: [390], height: 900, wait: 0 };
+    await writeFile(projectConfig, JSON.stringify(project));
+    await promisify(execFile)(process.execPath, [
+      cli, 'baseline', 'update', '--config', projectConfig, '--baseline-dir', baselineDir, '--json',
+    ], { env, timeout: 60_000 });
+    approvedProject = await readFile(join(baselineDir, 'chromium.project.json'), 'utf8');
+    await writeFile(projectConfig, JSON.stringify({ ...project, url }));
   } finally {
     await new Promise((done) => reference.close(done));
   }
@@ -127,6 +143,27 @@ const calls = missingBrowser
         arguments: { candidateUrl: url + '/', ...storedOptions, widths: [390, 768] },
         exitCode: 2,
         error: /viewport matrix/,
+      },
+      {
+        name: 'compare',
+        arguments: { config: projectConfig, ...storedOptions },
+        exitCode: 1,
+        project: true,
+        nextState: 'unavailable',
+      },
+      {
+        name: 'compare',
+        arguments: { config: projectConfig, ...storedOptions },
+        exitCode: 2,
+        project: true,
+        error: /route\(s\) failed to compare/,
+        nextState: 'repaired',
+      },
+      {
+        name: 'compare',
+        arguments: { config: projectConfig, ...storedOptions },
+        exitCode: 0,
+        project: true,
       },
     ];
 const child = spawn(process.execPath, [cli, 'mcp'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -182,6 +219,17 @@ try {
           if (expected === 2) {
             assert.match(result.error, call.error ?? /viewportable install chromium/);
           }
+          if (call.project) {
+            assert.equal(result.mode, 'project-compare');
+            assert.equal(result.schemaVersion, 'viewportable.project-compare-evidence.v1');
+            assert.equal(result.summary.routesRequested, 2);
+            assert.equal(result.summary.routesChecked, expected === 2 ? 1 : 2);
+            assert.equal(result.summary.findingRoutes, expected === 0 ? 0 : expected === 2 ? 1 : 2);
+            assert.equal(result.summary.infraFailureRoutes, expected === 2 ? 1 : 0);
+            assert.ok(result.routes.every((route) => route.evidence.mode === 'compare'));
+            assert.ok(result.routes.flatMap((route) => route.evidence.findings).every((finding) => finding.exactRange == null));
+            if (call.nextState) projectState = call.nextState;
+          }
           if (call.stored) {
             assert.equal(result.mode, 'compare');
             assert.ok(result.findings.some((finding) => finding.type === 'disappearance'));
@@ -215,6 +263,8 @@ try {
   });
   if (!missingBrowser) {
     assert.equal(await readFile(join(baselineDir, 'chromium.json'), 'utf8'), approved);
+    assert.equal(await readFile(join(baselineDir, 'chromium.project.json'), 'utf8'), approvedProject);
+    process.stdout.write('Packed raw MCP project comparison: red, partial failure, green and immutable baseline PASS\n');
     // Keep the in-process HTTP fixture responsive while the CLI navigates.
     const scan = await promisify(execFile)(
       process.execPath,

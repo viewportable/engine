@@ -1,3 +1,7 @@
+import {
+  ProjectCompareEvidenceV1Schema,
+  type ProjectCompareEvidenceV1,
+} from '@viewportable/engine/contracts/project-compare-evidence-v1';
 import type { EngineMcpRun } from '@viewportable/engine/execution';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -26,7 +30,7 @@ export interface EngineMcpOptions {
 
 export type { EngineMcpRun } from '@viewportable/engine/execution';
 
-export type CanonicalMcpResult = AgentEvidenceV5 | ProjectAgentEvidenceV1;
+export type CanonicalMcpResult = AgentEvidenceV5 | ProjectAgentEvidenceV1 | ProjectCompareEvidenceV1;
 
 function cliPath(): string {
   return fileURLToPath(new URL('./cli.mjs', import.meta.url));
@@ -123,13 +127,12 @@ export async function runEngineForMcp({
   });
 
   let reportPath = join(outDir, defaultResultName);
-  if (mode === 'scan') {
-    try {
-      await readFile(join(outDir, 'project-results.json'), 'utf8');
-      reportPath = join(outDir, 'project-results.json');
-    } catch {
-      // Single-page scan keeps the ordinary results.json path.
-    }
+  const projectResultName = mode === 'scan' ? 'project-results.json' : 'project-compare-results.json';
+  try {
+    await readFile(join(outDir, projectResultName), 'utf8');
+    reportPath = join(outDir, projectResultName);
+  } catch {
+    // Single-page operations keep their ordinary report path.
   }
 
   let report: Record<string, unknown> | null = null;
@@ -158,6 +161,28 @@ export async function runEngineForMcp({
 }
 
 export function canonicalMcpResult(run: EngineMcpRun): CanonicalMcpResult {
+  const projectCompare = ProjectCompareEvidenceV1Schema.safeParse(run.agentEvidence);
+  if (
+    projectCompare.success &&
+    run.mode === 'compare' &&
+    projectCompare.data.exitCode === run.exitCode &&
+    run.report?.mode === 'project-compare'
+  ) return projectCompare.data;
+
+  if (
+    run.report?.mode === 'project-compare' ||
+    (run.agentEvidence && typeof run.agentEvidence === 'object' &&
+      'mode' in run.agentEvidence && run.agentEvidence.mode === 'project-compare')
+  ) {
+    return buildCanonicalAgentEvidenceV5({
+      ...run,
+      exitCode: 2,
+      outcome: 'infra_failure',
+      report: null,
+      stderr: 'Missing or inconsistent project comparison evidence',
+    });
+  }
+
   const project = ProjectAgentEvidenceV1Schema.safeParse(run.agentEvidence);
   if (project.success) return project.data;
 
@@ -169,6 +194,14 @@ export function canonicalMcpResult(run: EngineMcpRun): CanonicalMcpResult {
 
 export function mcpTextSummary(result: CanonicalMcpResult): string {
   const evidencePath = result.evidence.reportPath;
+
+  if (result.mode === 'project-compare') {
+    return (
+      `Viewportable project compare: ${result.outcome}; ${result.summary.findingCount} introduced finding(s); ` +
+      `${result.summary.routesChecked}/${result.summary.routesRequested} route(s) checked; ` +
+      `${result.summary.viewportsChecked} viewport(s); evidence: ${evidencePath}`
+    );
+  }
 
   if (result.mode === 'project-scan') {
     return (
