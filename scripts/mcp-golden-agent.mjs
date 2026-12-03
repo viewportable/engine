@@ -98,7 +98,10 @@ function exactRange(finding) {
   );
 }
 
-const baselineHtml = await readFile(new URL('../examples/golden-pr/app/index.html', import.meta.url), 'utf8');
+const baselineHtml = await readFile(
+  new URL('../examples/golden-pr/app/index.html', import.meta.url),
+  'utf8',
+);
 let candidateHtml = brokenCandidate(baselineHtml);
 
 await rm(outRoot, { recursive: true, force: true });

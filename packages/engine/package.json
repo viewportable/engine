@@ -8,6 +8,11 @@
     "type": "git",
     "url": "git+https://github.com/viewportable/engine.git"
   },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -175,7 +180,6 @@
       "import": "./dist/execution.js"
     }
   },
-  "files": ["dist", "LICENSE", "README.md"],
   "scripts": {
     "build": "tsc -p tsconfig.json"
   },
