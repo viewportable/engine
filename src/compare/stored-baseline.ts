@@ -197,10 +197,10 @@ export function differingProvenance(
     const left = expected[key];
     const right = actual[key];
     if (key === 'environment' && left && right) {
-      return differingProvenance(
-        left as Record<string, unknown>,
-        right as Record<string, unknown>,
-      ).map((field) => key + '.' + field);
+      const leftEnvironment = left as Record<string, unknown>;
+      const rightEnvironment = right as Record<string, unknown>;
+      const fields = differingProvenance(leftEnvironment, rightEnvironment);
+      return fields.map((field) => key + '.' + field);
     }
     return left === right ? [] : [key];
   });
