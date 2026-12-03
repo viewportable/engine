@@ -1,3 +1,4 @@
+import type { EngineMcpRun } from '@viewportable/engine/execution';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -21,15 +22,7 @@ export interface EngineMcpOptions {
   changedFiles?: string[];
 }
 
-export interface EngineMcpRun {
-  mode: 'scan' | 'compare';
-  exitCode: number;
-  outcome: 'clean' | 'findings' | 'infra_failure';
-  reportPath: string;
-  report: Record<string, unknown> | null;
-  stderr: string;
-  agentEvidence?: unknown;
-}
+export type { EngineMcpRun } from '@viewportable/engine/execution';
 
 export type CanonicalMcpResult = AgentEvidenceV5 | ProjectAgentEvidenceV1;
 

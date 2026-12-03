@@ -11,7 +11,6 @@ import {
 import { groupWrappingIssues } from './analyze/wrapping-group.js';
 import { assessWrappingReflow } from './analyze/wrapping-reflow.js';
 import { detectWrappingTransitions } from './analyze/wrapping.js';
-import { findBoundary } from './boundary.js';
 import { renderStructuralCompareReport } from './compare/render.js';
 import { writeStructuralCompareReport } from './compare/report.js';
 import { runStructuralCompare } from './compare/run.js';
@@ -21,16 +20,19 @@ import {
   runStoredCompare,
   updateStoredBaseline,
 } from './compare/stored-baseline.js';
-import { captureBrowserSurface } from './capture.js';
 import { loadViewportableConfig, type ViewportableConfig, type SuppressionRule } from './config.js';
 import { planProjectScope } from './changed-scope.js';
 import { findUniqueCssSource } from './css-source.js';
 import { findCssSourceLocation } from './css-source-location.js';
 import { findAuthoredCssSourceLocation } from './css-source-map.js';
-import { fixedElementCollisionDetector } from './detect/fixed-collision.js';
-import { fixedContentOcclusionDetector } from './detect/fixed-occlusion.js';
-import { horizontalOverflowDetector } from './detect/overflow.js';
-import { runDetector } from './detector.js';
+import {
+  captureBrowserSurface,
+  findBoundary,
+  fixedElementCollisionDetector,
+  fixedContentOcclusionDetector,
+  horizontalOverflowDetector,
+  runDetector,
+} from './engine.js';
 import { diagnoseHorizontalOverflowRoot } from './diagnose.js';
 import { groupHorizontalOverflow } from './grouping.js';
 import { writeResults } from './report.js';

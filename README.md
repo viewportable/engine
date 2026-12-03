@@ -171,6 +171,27 @@ to:
 
 The PR body keeps links to both the red and green workflow/check evidence so the failing phase remains inspectable after the managed comment updates in place.
 
+## Local package development
+
+The private workspace contains the root `viewportable` CLI and `packages/engine` (`@viewportable/engine`). Their versions must match exactly. The CLI pins the tested Playwright version so a clean install uses the same Chromium revision as CI. Engine analysis and injected CDP capture do not need a browser installation; CLI scans use Playwright. Install Chromium explicitly before browser acceptance.
+
+```bash
+npm ci
+npm run build
+npx playwright install chromium
+npm run acceptance:packed
+```
+
+For a local tarball trial, build both packages, then pack both to the same absolute output directory.
+
+```bash
+mkdir -p .release
+npm pack --workspace @viewportable/engine --pack-destination .release
+npm pack --pack-destination .release
+```
+
+In a separate test project install the two resulting tarballs together (Engine first in the argument list). Do not rely on the unpublished registry version. For local development inside the repository, npm workspace links resolve the exact Engine dependency. A future prerelease must publish the tested Engine version before the matching CLI and repeat the packed tests against registry installations. Both manifests remain private until publication is separately approved.
+
 ## Use it from coding agents with MCP
 
 Viewportable Engine includes a local stdio MCP server that exposes the same production Engine path to coding agents.
@@ -522,6 +543,7 @@ The first demo is intentionally framework-neutral. Viewportable Engine consumes 
 git clone https://github.com/viewportable/engine.git
 cd engine
 npm ci
+npx playwright install chromium
 npm run demo
 ```
 
@@ -920,10 +942,11 @@ Use Node.js 24 for development. The repository includes a `.node-version` file s
 ```bash
 git pull
 npm ci
+npx playwright install chromium
 npm run lab
 ```
 
-`npm ci` installs the locked dependencies and Playwright Chromium. The lab then runs the same layers as CI:
+`npm ci` installs locked npm dependencies only. Install Chromium explicitly with `npx playwright install chromium` before browser tests. The lab then runs the same layers as CI:
 
 1. Oxfmt formatting check.
 2. Oxlint static analysis.

@@ -98,7 +98,10 @@ function exactRange(finding) {
   );
 }
 
-const baselineHtml = await readFile('examples/golden-pr/app/index.html', 'utf8');
+const baselineHtml = await readFile(
+  new URL('../examples/golden-pr/app/index.html', import.meta.url),
+  'utf8',
+);
 let candidateHtml = brokenCandidate(baselineHtml);
 
 await rm(outRoot, { recursive: true, force: true });
@@ -109,7 +112,7 @@ const candidateFixture = await serve(() => candidateHtml);
 
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [resolve('dist/cli.mjs'), 'mcp'],
+  args: [resolve(process.argv[2] ?? 'dist/cli.mjs'), 'mcp'],
 });
 
 const client = new Client({

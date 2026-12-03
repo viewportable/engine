@@ -18,6 +18,26 @@ async function requireFile(relativePath) {
 }
 
 const packageJson = JSON.parse(await read('package.json'));
+const engine = JSON.parse(await read('packages/engine/package.json'));
+
+if (
+  engine.name !== '@viewportable/engine' ||
+  engine.private !== true ||
+  engine.license !== packageJson.license ||
+  engine.version !== packageJson.version ||
+  packageJson.dependencies?.[engine.name] !== engine.version
+) {
+  throw new Error('CLI and Engine must be private, license-aligned and version-locked');
+}
+if (
+  engine.dependencies?.playwright ||
+  engine.peerDependenciesMeta?.playwright?.optional !== true ||
+  !packageJson.dependencies?.playwright ||
+  packageJson.scripts?.postinstall ||
+  engine.scripts?.postinstall
+) {
+  throw new Error('Browser ownership or automatic installation policy changed');
+}
 
 if (packageJson.name !== 'viewportable') {
   throw new Error('package.json name must be viewportable');

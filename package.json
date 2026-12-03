@@ -15,25 +15,27 @@
   "bin": {
     "viewportable": "./dist/cli.mjs"
   },
+  "workspaces": [
+    "packages/engine"
+  ],
   "files": [
     "dist"
   ],
   "type": "module",
   "scripts": {
-    "build": "tsdown",
-    "fmt": "oxfmt --write \"src/**/*.ts\" \"test/**/*.ts\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"apps/**/*.mjs\" \"apps/**/*.json\" tsdown.config.ts package.json tsconfig.json",
-    "fmt:check": "oxfmt --check \"src/**/*.ts\" \"test/**/*.ts\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"apps/**/*.mjs\" \"apps/**/*.json\" tsdown.config.ts package.json tsconfig.json",
-    "lint": "oxlint --deny-warnings --vitest-plugin src test scripts apps tsdown.config.ts",
-    "lint:fix": "oxlint --fix --vitest-plugin src test scripts apps tsdown.config.ts",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run build:engine && tsdown",
+    "fmt": "oxfmt --write \"src/**/*.ts\" \"packages/engine/src/**/*.ts\" \"packages/engine/package.json\" \"packages/engine/tsconfig.json\" \"test/**/*.ts\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"apps/**/*.mjs\" \"apps/**/*.json\" tsdown.config.ts package.json tsconfig.json",
+    "fmt:check": "oxfmt --check \"src/**/*.ts\" \"packages/engine/src/**/*.ts\" \"packages/engine/package.json\" \"packages/engine/tsconfig.json\" \"test/**/*.ts\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"apps/**/*.mjs\" \"apps/**/*.json\" tsdown.config.ts package.json tsconfig.json",
+    "lint": "oxlint --deny-warnings --vitest-plugin src packages/engine/src test scripts apps tsdown.config.ts",
+    "lint:fix": "oxlint --fix --vitest-plugin src packages/engine/src test scripts apps tsdown.config.ts",
+    "typecheck": "npm run build:engine && tsc --noEmit",
     "test": "npm run build && vitest run",
-    "test:unit": "vitest run test/boundary.test.ts test/detector.test.ts test/overflow.test.ts test/fixed-collision.test.ts test/fixed-occlusion.test.ts test/grouping.test.ts test/rows.test.ts test/intervals.test.ts test/containment.test.ts test/node-match.test.ts test/structural-diff.test.ts test/structural-ranges.test.ts test/structural-findings.test.ts test/structural-boundaries.test.ts test/element-protrusion.test.ts test/small-range-overlap.test.ts test/wrapping.test.ts test/diagnose.test.ts test/selector.test.ts test/suppress.test.ts test/config-project-routes.test.ts test/nextjs-route-manifest.test.ts test/route-discovery.test.ts test/changed-scope.test.ts test/project-scan.test.ts test/demo-server.test.mjs test/github-summary.test.mjs test/github-pr-comment.test.mjs test/github-check-run.test.mjs test/github-app.test.mjs test/github-repair-policy.test.mjs test/agent-evidence-contract.test.ts test/agent-evidence-v2.test.ts test/agent-evidence-v3.test.ts test/agent-evidence-v4.test.ts test/agent-evidence-v5.test.ts test/agent-evidence-output.test.ts test/css-source-map.test.ts test/mcp-runner.test.ts test/redecheck-oracle.test.mjs",
+    "test:unit": "vitest run test/boundary.test.ts test/detector.test.ts test/engine-api.test.ts test/overflow.test.ts test/fixed-collision.test.ts test/fixed-occlusion.test.ts test/grouping.test.ts test/rows.test.ts test/intervals.test.ts test/containment.test.ts test/node-match.test.ts test/structural-diff.test.ts test/structural-ranges.test.ts test/structural-findings.test.ts test/structural-boundaries.test.ts test/element-protrusion.test.ts test/small-range-overlap.test.ts test/wrapping.test.ts test/diagnose.test.ts test/selector.test.ts test/suppress.test.ts test/config-project-routes.test.ts test/nextjs-route-manifest.test.ts test/route-discovery.test.ts test/changed-scope.test.ts test/project-scan.test.ts test/demo-server.test.mjs test/github-summary.test.mjs test/github-pr-comment.test.mjs test/github-check-run.test.mjs test/github-app.test.mjs test/github-repair-policy.test.mjs test/agent-evidence-contract.test.ts test/agent-evidence-v2.test.ts test/agent-evidence-v3.test.ts test/agent-evidence-v4.test.ts test/agent-evidence-v5.test.ts test/agent-evidence-output.test.ts test/css-source-map.test.ts test/mcp-runner.test.ts test/redecheck-oracle.test.mjs",
     "test:integration": "vitest run test/integration.test.ts",
-    "validate:package": "node scripts/validate-package.mjs && npm pack --dry-run --ignore-scripts",
+    "validate:package": "node scripts/validate-package.mjs && npm pack --dry-run --ignore-scripts && npm pack --workspace @viewportable/engine --dry-run --ignore-scripts",
     "check:fast": "npm run fmt:check && npm run lint && npm run typecheck && npm run test:unit && npm run build && npm run validate:package && npm run validate:release:current",
     "smoke": "node scripts/lab.mjs",
     "lab": "npm run check:fast && npm run test:integration && npm run smoke",
-    "postinstall": "playwright install chromium",
     "demo": "npm run build --silent && node scripts/demo.mjs",
     "demo:serve": "node scripts/demo-server.mjs",
     "demo:scan": "npm run build --silent && node dist/cli.mjs http://127.0.0.1:4173/broken.html --widths 320,390,430,742,743,744,768,1024 --out .viewportable/demo-manual",
@@ -53,14 +55,18 @@
     "acceptance:agent-repair-coverage": "node scripts/agent-repair-coverage-matrix.mjs",
     "acceptance:build-tool-scan-agent-repair": "node scripts/build-tool-scan-agent-repair-e2e.mjs",
     "acceptance:scan-repair-coverage": "node scripts/scan-agent-repair-coverage-matrix.mjs",
-    "acceptance:github-app-v5-result": "node scripts/github-app-v5-result-acceptance.mjs"
+    "acceptance:github-app-v5-result": "node scripts/github-app-v5-result-acceptance.mjs",
+    "build:engine": "npm run build --workspace @viewportable/engine",
+    "pretest:unit": "npm run build:engine",
+    "acceptance:packed": "node scripts/packed-acceptance.mjs"
   },
   "dependencies": {
     "@jridgewell/trace-mapping": "0.3.31",
     "@modelcontextprotocol/server": "2.0.0",
+    "@viewportable/engine": "0.1.0-rc.1",
     "commander": "^14.0.1",
     "picocolors": "^1.1.1",
-    "playwright": "^1.63.0",
+    "playwright": "1.63.0",
     "zod": "^4.1.8"
   },
   "devDependencies": {
