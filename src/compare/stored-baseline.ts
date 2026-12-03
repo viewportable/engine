@@ -19,6 +19,7 @@ import { compareStructuralSurfaces } from './structural-diff.js';
 
 export const DEFAULT_BASELINE_DIRECTORY = 'viewportable/baselines';
 const BASELINE_FILENAME = 'chromium.json';
+export const PROJECT_BASELINE_FILENAME = 'chromium.project.json';
 const positive = z.number().int().positive();
 const rect = z
   .object({
@@ -69,6 +70,38 @@ const baselineSchema = z
   })
   .strict();
 type Baseline = z.infer<typeof baselineSchema>;
+
+const projectBaselineSchema = z
+  .object({
+    schemaVersion: z.literal('viewportable.project-structural-baseline.v1'),
+    routes: z.array(baselineSchema).min(1),
+  })
+  .strict();
+type ProjectBaseline = z.infer<typeof projectBaselineSchema>;
+
+export interface StoredProjectTarget {
+  route: string;
+  url: string;
+  key: string;
+}
+
+export function storedProjectTargets(baseUrl: string, routes: string[]): StoredProjectTarget[] {
+  targetKey(baseUrl);
+  if (routes.length === 0) throw new Error('Stored project baselines require explicit routes');
+  const origin = new URL(baseUrl).origin;
+  const keys = new Set<string>();
+  return routes.map((route) => {
+    if (!/^\/(?!\/)/.test(route) || route.includes('\\')) {
+      throw new Error('Stored project routes must be origin-relative paths');
+    }
+    const url = new URL(route, baseUrl);
+    if (url.origin !== origin) throw new Error('Stored project route escaped the base origin');
+    const key = targetKey(url.href);
+    if (keys.has(key)) throw new Error('Duplicate normalized stored project route');
+    keys.add(key);
+    return { route, url: url.href, key };
+  });
+}
 
 function targetKey(url: string): string {
   const target = new URL(url);
@@ -204,6 +237,7 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
   checkRouteArtifacts(routes);
   for (const filename of [
     path.join(directory, BASELINE_FILENAME),
+    path.join(directory, PROJECT_BASELINE_FILENAME),
     path.join(out, 'results.json'),
     path.join(out, 'project-results.json'),
     path.join(out, 'structural-diff.json'),
@@ -258,11 +292,10 @@ function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions
   }
 }
 
-export async function updateStoredBaseline(
+async function captureStoredBaseline(
   url: string,
-  directory: string,
   options: StructuralCompareRunOptions,
-): Promise<string> {
+): Promise<Baseline> {
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
     await installStabilization(runtime.context);
@@ -273,19 +306,104 @@ export async function updateStoredBaseline(
       surfaces: [...captures.values()].map(minimalSurface),
     });
     validateMatrix(baseline, options);
-    await mkdir(directory, { recursive: true });
-    const filename = path.join(directory, BASELINE_FILENAME);
-    const temporary = path.join(directory, `.${BASELINE_FILENAME}.${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, `${JSON.stringify(baseline, null, 2)}\n`, { flag: 'wx' });
-      await rename(temporary, filename);
-    } finally {
-      await rm(temporary, { force: true });
-    }
-    return filename;
+    return baseline;
   } finally {
     await runtime.browser.close();
   }
+}
+
+async function writeBaselineFile(
+  directory: string,
+  basename: string,
+  baseline: Baseline | ProjectBaseline,
+): Promise<string> {
+  await mkdir(directory, { recursive: true });
+  const filename = path.join(directory, basename);
+  const entry = existingEntry(filename);
+  if (entry && (!entry.isFile() || entry.nlink > 1)) {
+    throw new Error('Baseline must be an ordinary, unlinked file');
+  }
+  const temporary = path.join(directory, `.${basename}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, `${JSON.stringify(baseline, null, 2)}\n`, { flag: 'wx' });
+    await rename(temporary, filename);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  return filename;
+}
+
+export async function updateStoredBaseline(
+  url: string,
+  directory: string,
+  options: StructuralCompareRunOptions,
+): Promise<string> {
+  const baseline = await captureStoredBaseline(url, options);
+  return writeBaselineFile(directory, BASELINE_FILENAME, baseline);
+}
+
+export async function updateProjectStoredBaseline(
+  baseUrl: string,
+  routes: string[],
+  directory: string,
+  options: StructuralCompareRunOptions,
+): Promise<string> {
+  const targets = storedProjectTargets(baseUrl, routes);
+  const captures: Baseline[] = [];
+  for (const target of targets) {
+    captures.push(await captureStoredBaseline(target.url, options));
+  }
+  // Publish once, after every route has been captured successfully.
+  const baseline = projectBaselineSchema.parse({
+    schemaVersion: 'viewportable.project-structural-baseline.v1',
+    routes: captures.sort((a, b) => a.provenance.targetKey.localeCompare(b.provenance.targetKey)),
+  });
+  return writeBaselineFile(directory, PROJECT_BASELINE_FILENAME, baseline);
+}
+
+export function validateProjectStoredBaseline(
+  input: unknown,
+  targets: StoredProjectTarget[],
+  options: StructuralCompareRunOptions,
+): Map<string, Baseline> {
+  const baseline = projectBaselineSchema.parse(input);
+  const byKey = new Map(baseline.routes.map((item) => [item.provenance.targetKey, item]));
+  if (
+    byKey.size !== baseline.routes.length ||
+    byKey.size !== targets.length ||
+    targets.some((target) => !byKey.has(target.key))
+  ) {
+    throw new Error('Stored project baseline route set differs; update on an approved revision');
+  }
+  for (const item of byKey.values()) validateMatrix(item, options);
+  return byKey;
+}
+
+export async function runProjectStoredCompare(
+  directory: string,
+  baseUrl: string,
+  routes: string[],
+  options: StructuralCompareRunOptions,
+): Promise<Array<{ route: string; url: string; report: StructuralCompareReport }>> {
+  const targets = storedProjectTargets(baseUrl, routes);
+  const filename = path.join(directory, PROJECT_BASELINE_FILENAME);
+  const entry = existingEntry(filename);
+  if (!entry?.isFile() || entry.nlink > 1) {
+    throw new Error('Missing or unsafe project baseline; run viewportable baseline update on an approved revision');
+  }
+  const baselines = validateProjectStoredBaseline(
+    JSON.parse(await readFile(filename, 'utf8')),
+    targets,
+    options,
+  );
+  const results: Array<{ route: string; url: string; report: StructuralCompareReport }> = [];
+  for (const target of targets) {
+    const baseline = baselines.get(target.key);
+    if (!baseline) throw new Error('Missing validated project baseline route');
+    const report = await compareStoredBaseline(baseline, filename, target.url, options);
+    results.push({ route: target.route, url: target.url, report });
+  }
+  return results;
 }
 
 export async function runStoredCompare(
@@ -293,8 +411,17 @@ export async function runStoredCompare(
   candidateUrl: string,
   options: StructuralCompareRunOptions,
 ): Promise<StructuralCompareReport> {
-  const startedAt = Date.now();
   const baseline = await readBaseline(directory);
+  return compareStoredBaseline(baseline, path.join(directory, BASELINE_FILENAME), candidateUrl, options);
+}
+
+async function compareStoredBaseline(
+  baseline: Baseline,
+  filename: string,
+  candidateUrl: string,
+  options: StructuralCompareRunOptions,
+): Promise<StructuralCompareReport> {
+  const startedAt = Date.now();
   validateMatrix(baseline, options);
   if (baseline.provenance.targetKey !== targetKey(candidateUrl)) {
     throw new Error('Stored baseline target route differs from candidate route');
@@ -338,7 +465,6 @@ export async function runStoredCompare(
         sum + viewport.changes.filter((change) => change.direction === 'resolved').length,
       0,
     );
-    const filename = path.join(directory, BASELINE_FILENAME);
     return {
       version: 1,
       baselineUrl: filename,

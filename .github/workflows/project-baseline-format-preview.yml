@@ -1,0 +1,27 @@
+name: Project Baseline Format Preview
+
+on:
+  push:
+    branches: [feat/project-stored-baselines]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run fmt
+      - run: git diff
+      - run: node scripts/audit-naming.mjs
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run build

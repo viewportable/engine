@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+  storedProjectTargets,
+  validateProjectStoredBaseline,
+} from '../src/compare/stored-baseline.js';
+
+const options = { widths: [390], height: 900, waitMs: 0, timeoutMs: 1000, boundary: false };
+
+function baseline(targetKey: string) {
+  return {
+    schemaVersion: 'viewportable.structural-baseline.v1',
+    provenance: {
+      engine: 'chromium',
+      browserVersion: 'test',
+      os: 'linux',
+      arch: 'x64',
+      collector: 'cdp-structural-v1',
+      deviceScaleFactor: 1,
+      targetKey,
+      readySelector: null,
+      waitMs: 0,
+    },
+    surfaces: [
+      {
+        platform: 'web',
+        viewport: { width: 390, height: 900 },
+        capabilities: ['geometry', 'computed-styles', 'tree'],
+        nodes: [
+          {
+            index: 0,
+            parentIndex: -1,
+            tagName: 'HTML',
+            attributes: {},
+            rect: { x: 0, y: 0, width: 390, height: 900 },
+            styles: { position: 'static', transform: 'none' },
+            paintOrder: 0,
+            isVisible: true,
+            nthChild: 1,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe('stored project baseline manifest', () => {
+  const targets = storedProjectTargets('http://localhost:3000', ['/', '/checkout']);
+  const manifest = {
+    schemaVersion: 'viewportable.project-structural-baseline.v1',
+    routes: targets.map((target) => baseline(target.key)),
+  };
+
+  it('matches routes across origins and preserves query distinctions', () => {
+    const candidate = storedProjectTargets('https://candidate.example', ['/checkout', '/']);
+    expect(validateProjectStoredBaseline(manifest, candidate, options).size).toBe(2);
+    const queries = storedProjectTargets('https://candidate.example', ['/a?q=1', '/a?q=2']);
+    expect(new Set(queries.map((target) => target.key)).size).toBe(2);
+  });
+
+  it('rejects ambiguous normalized and cross-origin routes', () => {
+    expect(() => storedProjectTargets('http://localhost', ['/a/../', '/'])).toThrow('Duplicate');
+    expect(() => storedProjectTargets('http://localhost', ['//example.com'])).toThrow('origin-relative');
+    expect(() => storedProjectTargets('http://localhost', [])).toThrow('explicit routes');
+  });
+
+  it('rejects missing, extra, duplicate and incompatible captures', () => {
+    expect(() => validateProjectStoredBaseline(manifest, targets.slice(0, 1), options)).toThrow(
+      'route set differs',
+    );
+    expect(() =>
+      validateProjectStoredBaseline({ ...manifest, routes: [manifest.routes[0]] }, targets, options),
+    ).toThrow('route set differs');
+    expect(() =>
+      validateProjectStoredBaseline(
+        { ...manifest, routes: [manifest.routes[0], manifest.routes[0]] },
+        targets,
+        options,
+      ),
+    ).toThrow('route set differs');
+    expect(() =>
+      validateProjectStoredBaseline(manifest, targets, { ...options, widths: [390, 768] }),
+    ).toThrow('viewport matrix differs');
+  });
+});
