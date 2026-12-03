@@ -20,7 +20,12 @@ import {
   runStoredCompare,
   updateStoredBaseline,
 } from './compare/stored-baseline.js';
-import { loadViewportableConfig, type ViewportableConfig, type SuppressionRule } from './config.js';
+import {
+  initializeConfig,
+  loadViewportableConfig,
+  type ViewportableConfig,
+  type SuppressionRule,
+} from './config.js';
 import { planProjectScope } from './changed-scope.js';
 import { findUniqueCssSource } from './css-source.js';
 import { findCssSourceLocation } from './css-source-location.js';
@@ -82,6 +87,7 @@ interface CliOptions {
   baselineDir?: string;
   readySelector?: string;
   config?: string;
+  allowTsConfig?: boolean;
   changedFile: string[];
 }
 
@@ -1282,7 +1288,7 @@ const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] ==
 program
   .name('viewportable')
   .description('Deterministic responsive QA for coding agents')
-  .addHelpText('after', '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium')
+  .addHelpText('after', '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium, init')
   .argument(
     explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
     'candidate URL (or config.url)',
@@ -1313,8 +1319,9 @@ program
   .option('--ready-selector <selector>', 'require a visible selector before scanning')
   .option(
     '--config <path>',
-    'project config path; discovers viewportable.config.json or legacy config',
+    'project config path; discovers JSON, TypeScript or legacy config',
   )
+  .option('--allow-ts-config', 'execute trusted local TypeScript configuration')
   .option(
     '--changed-file <path>',
     'repo-relative changed file used for conservative project route selection; repeatable',
@@ -1323,9 +1330,12 @@ program
   )
   .exitOverride()
   .action(async (urlArg: string | undefined, options: CliOptions, command: Command) => {
-    const loaded = await loadViewportableConfig(options.config);
+    const loaded = await loadViewportableConfig(options.config, {
+      allowTypeScript: options.allowTsConfig === true,
+    });
     const resolved = resolveRunOptions(command, options, loaded.config);
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
+    assertBaselineOutputSeparation(resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY, resolved.out);
     const url = urlArg ?? loaded.config.url;
     if (!url) {
       throw new ViewportableCliError(
@@ -1453,7 +1463,18 @@ program
   });
 
 try {
-  if (subcommand === 'doctor' || subcommand === 'install') {
+  if (subcommand === 'init') {
+    const init = new Command()
+      .name('viewportable init')
+      .description('Create a versioned JSON config without overwriting existing files')
+      .exitOverride()
+      .action(async () => {
+        const filename = await initializeConfig();
+        process.stdout.write(`Created ${filename}\n`);
+        process.exitCode = 0;
+      });
+    await init.parseAsync(subcommandArgs, { from: 'user' });
+  } else if (subcommand === 'doctor' || subcommand === 'install') {
     const { runBrowserCommand } = await import('./browser-commands.js');
     await runBrowserCommand(subcommand, subcommandArgs);
   } else if (subcommand === 'mcp') {

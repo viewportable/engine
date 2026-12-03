@@ -665,6 +665,24 @@ viewportable scan http://127.0.0.1:4173 --ready-selector 'main[data-app-ready]'
 
 If the selector does not become visible within `--timeout`, Viewportable Engine exits with code `2` and does not write a partial report. This prevents a login, error, or loading shell from being mistaken for a clean application scan.
 
+### Versioned configuration
+
+Run `viewportable init` to create a JSON configuration containing `configVersion: 1` and the versioned schema reference. Existing unversioned JSON is interpreted as V1. Unknown fields, unsupported versions and ambiguous discovery fail closed. The schema is generated from the same Zod validator and included in the package and tagged GitHub release assets; the release URL will become available when the initial release is published. Runtime cross-field refinements remain authoritative.
+
+For trusted local projects only:
+
+```ts
+import { defineConfig } from 'viewportable/config';
+
+export default defineConfig({
+  configVersion: 1,
+  url: 'http://localhost:3000',
+  widths: [390, 768, 1280],
+});
+```
+
+Save this as `viewportable.config.ts` and explicitly pass `--allow-ts-config`. Native Node TypeScript loading supports erasable TypeScript syntax; this is not a sandbox. JSON is the default and the only supported configuration format in the Action and MCP. Do not execute untrusted candidate code with privileged credentials. Explicit `--config` selects one file if multiple default files exist. Generated reports must not overlap stored baselines, and existing linked artifact files are rejected. Keep baselines outside ignored generated directories.
+
 ### Project configuration and suppressions
 
 Put project defaults in `viewportable.config.json` at the working directory root:

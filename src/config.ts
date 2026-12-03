@@ -1,186 +1,25 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { z } from 'zod';
-import { isOriginRelativeProjectRoute } from './project-route.js';
+import { pathToFileURL } from 'node:url';
+import {
+  CONFIG_SCHEMA_URL,
+  CONFIG_VERSION,
+  validateConfig,
+  type ViewportableConfig,
+} from '@viewportable/engine/config';
+
+export type {
+  RouteDiscoveryConfig,
+  RouteImpactRule,
+  SuppressionRule,
+  ViewportableConfig,
+} from '@viewportable/engine/config';
+export { suppressionRuleSchema } from '@viewportable/engine/config';
 
 export const DEFAULT_CONFIG_FILENAME = 'viewportable.config.json';
+export const TS_CONFIG_FILENAME = 'viewportable.config.ts';
 // Read-only compatibility for existing local configs; never generate the old filename.
 const LEGACY_CONFIG_FILENAME = 'slice.config.json';
-
-const horizontalOverflowSuppressionSchema = z.object({
-  type: z.literal('horizontal-overflow'),
-  selector: z.string().min(1),
-  side: z.enum(['right', 'left']).optional(),
-});
-
-const fixedElementCollisionSuppressionSchema = z.object({
-  type: z.literal('fixed-element-collision'),
-  selector: z.string().min(1),
-  otherSelector: z.string().min(1),
-});
-
-const fixedContentOcclusionSuppressionSchema = z.object({
-  type: z.literal('fixed-content-occlusion'),
-  selector: z.string().min(1),
-  targetSelector: z.string().min(1),
-});
-
-const wrappingSuppressionSchema = z.object({
-  type: z.literal('wrapping'),
-  selector: z.string().min(1),
-  parentSelector: z.string().min(1).optional(),
-});
-
-export const suppressionRuleSchema = z.discriminatedUnion('type', [
-  horizontalOverflowSuppressionSchema,
-  fixedElementCollisionSuppressionSchema,
-  fixedContentOcclusionSuppressionSchema,
-  wrappingSuppressionSchema,
-]);
-
-const projectRouteSchema = z.string().min(1).refine(isOriginRelativeProjectRoute, {
-  message: 'route must be an origin-relative path beginning with one /',
-});
-
-const projectRoutesSchema = z
-  .array(projectRouteSchema)
-  .min(1)
-  .refine((routes) => new Set(routes).size === routes.length, {
-    message: 'routes must not contain duplicates',
-  });
-
-const routeDiscoveryFileSchema = z
-  .string()
-  .min(1)
-  .refine(
-    (value) =>
-      !value.startsWith('/') &&
-      !value.startsWith('./') &&
-      !value.endsWith('/') &&
-      !value.includes('\\') &&
-      !value.includes('//') &&
-      !value.split('/').includes('..'),
-    {
-      message:
-        'route discovery file must be a normalized repo-relative file path without ./, .., //, trailing /, or backslashes',
-    },
-  );
-
-const nextJsDistDirSchema = z
-  .string()
-  .min(1)
-  .refine(
-    (value) =>
-      !value.startsWith('/') &&
-      !value.startsWith('./') &&
-      !value.endsWith('/') &&
-      !value.includes('\\') &&
-      !value.includes('//') &&
-      !value.split('/').includes('..'),
-    {
-      message:
-        'Next.js distDir must be a normalized repo-relative directory without ./, .., //, trailing /, or backslashes',
-    },
-  );
-
-const nextJsRouteDiscoverySchema = z
-  .object({
-    distDir: nextJsDistDirSchema,
-  })
-  .strict();
-
-const routeDiscoverySchema = z
-  .object({
-    files: z.array(routeDiscoveryFileSchema).min(1).optional(),
-    sitemaps: z.array(projectRouteSchema).min(1).optional(),
-    nextjs: z.array(nextJsRouteDiscoverySchema).min(1).optional(),
-  })
-  .strict()
-  .refine(
-    (value) =>
-      (value.files?.length ?? 0) + (value.sitemaps?.length ?? 0) + (value.nextjs?.length ?? 0) > 0,
-    {
-      message: 'routeDiscovery requires at least one file, sitemap, or Next.js manifest source',
-    },
-  );
-
-const routeImpactPathSchema = z
-  .string()
-  .min(1)
-  .refine(
-    (value) =>
-      !value.startsWith('/') &&
-      !value.startsWith('./') &&
-      !value.includes('\\') &&
-      !value.includes('//') &&
-      !value.split('/').includes('..'),
-    {
-      message:
-        'impact path must be a normalized repo-relative file or directory prefix without ./, .., //, or backslashes',
-    },
-  );
-
-const routeImpactRuleSchema = z
-  .object({
-    paths: z.array(routeImpactPathSchema).min(1),
-    routes: z.union([z.literal('all'), z.array(projectRouteSchema).min(1)]),
-  })
-  .strict();
-
-const viewportableConfigSchema = z
-  .object({
-    url: z.url().optional(),
-    baseline: z
-      .object({ directory: z.string().min(1) })
-      .strict()
-      .optional(),
-    widths: z.array(z.number().int().positive()).min(1).optional(),
-    height: z.number().int().positive().optional(),
-    out: z.string().min(1).optional(),
-    boundary: z.boolean().optional(),
-    timeout: z.number().int().positive().optional(),
-    wait: z.number().int().nonnegative().optional(),
-    readySelector: z.string().min(1).optional(),
-    routes: projectRoutesSchema.optional(),
-    routeDiscovery: routeDiscoverySchema.optional(),
-    routeImpact: z.array(routeImpactRuleSchema).min(1).optional(),
-    ignore: z.array(suppressionRuleSchema).default([]),
-  })
-  .strict()
-  .superRefine((config, context) => {
-    if (!config.routeImpact) return;
-
-    if (!config.routes && !config.routeDiscovery) {
-      context.addIssue({
-        code: 'custom',
-        path: ['routeImpact'],
-        message: 'routeImpact requires routes or routeDiscovery',
-      });
-      return;
-    }
-
-    if (config.routeDiscovery) return;
-
-    const configuredRoutes = new Set(config.routes ?? []);
-    for (const [ruleIndex, rule] of config.routeImpact.entries()) {
-      if (rule.routes === 'all') continue;
-
-      for (const route of rule.routes) {
-        if (configuredRoutes.has(route)) continue;
-
-        context.addIssue({
-          code: 'custom',
-          path: ['routeImpact', ruleIndex, 'routes'],
-          message: `routeImpact references unconfigured route: ${route}`,
-        });
-      }
-    }
-  });
-
-export type SuppressionRule = z.infer<typeof suppressionRuleSchema>;
-export type RouteImpactRule = z.infer<typeof routeImpactRuleSchema>;
-export type RouteDiscoveryConfig = z.infer<typeof routeDiscoverySchema>;
-export type ViewportableConfig = z.infer<typeof viewportableConfigSchema>;
 
 export interface LoadedViewportableConfig {
   config: ViewportableConfig;
@@ -196,60 +35,70 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
+export async function discoverConfigFiles(cwd = process.cwd()): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of [DEFAULT_CONFIG_FILENAME, TS_CONFIG_FILENAME, LEGACY_CONFIG_FILENAME]) {
+    const filename = path.resolve(cwd, name);
+    try {
+      await access(filename);
+      found.push(filename);
+    } catch (error) {
+      if (!isEnoent(error)) throw error;
+    }
+  }
+  return found;
+}
+
+export async function initializeConfig(cwd = process.cwd()): Promise<string> {
+  const found = await discoverConfigFiles(cwd);
+  if (found.length > 0) throw new Error('Configuration already exists; init will not overwrite it');
+  const filename = path.resolve(cwd, DEFAULT_CONFIG_FILENAME);
+  const content = { $schema: CONFIG_SCHEMA_URL, configVersion: CONFIG_VERSION };
+  await writeFile(filename, JSON.stringify(content, null, 2) + '\n', { flag: 'wx' });
+  return filename;
+}
+
 export async function loadViewportableConfig(
   explicitPath?: string,
+  options: { allowTypeScript?: boolean; cwd?: string } = {},
 ): Promise<LoadedViewportableConfig> {
-  let discoveredPath = DEFAULT_CONFIG_FILENAME;
-  if (!explicitPath) {
-    const exists = async (filename: string): Promise<boolean> => {
-      try {
-        await access(filename);
-        return true;
-      } catch (error) {
-        if (isEnoent(error)) return false;
-        throw error;
-      }
-    };
-    const hasCurrent = await exists(DEFAULT_CONFIG_FILENAME);
-    const hasLegacy = await exists(LEGACY_CONFIG_FILENAME);
-    if (hasCurrent && hasLegacy) {
-      throw new Error('Multiple configuration files found; use --config explicitly');
-    }
-    if (hasLegacy) discoveredPath = LEGACY_CONFIG_FILENAME;
+  const cwd = options.cwd ?? process.cwd();
+  const found = explicitPath ? [path.resolve(cwd, explicitPath)] : await discoverConfigFiles(cwd);
+  if (found.length > 1) {
+    throw new Error('Multiple configuration files found; use --config explicitly');
   }
-  const configPath = path.resolve(explicitPath ?? discoveredPath);
-  let content: string;
-
-  try {
-    content = await readFile(configPath, 'utf8');
-  } catch (error) {
-    if (!explicitPath && isEnoent(error)) {
-      return {
-        config: viewportableConfigSchema.parse({}),
-        path: null,
-      };
-    }
-
-    throw new Error(`Could not read Viewportable Engine config at ${configPath}`);
-  }
-
+  const configPath = found[0];
+  if (!configPath) return { config: validateConfig({}), path: null };
   let parsed: unknown;
+  if (configPath.endsWith('.ts')) {
+    if (!options.allowTypeScript) {
+      throw new Error('TypeScript configuration is executable code; use JSON or explicitly pass --allow-ts-config for trusted local code');
+    }
+    try {
+      const module = await import(pathToFileURL(configPath).href);
+      parsed = module.default;
+    } catch (error) {
+      throw new Error(`Could not load trusted TypeScript config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else if (configPath.endsWith('.json')) {
+    let content: string;
+    try {
+      content = await readFile(configPath, 'utf8');
+    } catch {
+      throw new Error(`Could not read Viewportable Engine config at ${configPath}`);
+    }
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw new Error(`Invalid JSON in Viewportable Engine config at ${configPath}`);
+    }
+  } else {
+    throw new Error('Configuration must be a .json or .ts file');
+  }
+
   try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error(`Invalid JSON in Viewportable Engine config at ${configPath}`);
+    return { config: validateConfig(parsed), path: configPath };
+  } catch (error) {
+    throw new Error(`Invalid Viewportable Engine config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
-
-  const result = viewportableConfigSchema.safeParse(parsed);
-  if (!result.success) {
-    const details = result.error.issues
-      .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
-      .join('; ');
-    throw new Error(`Invalid Viewportable Engine config at ${configPath}: ${details}`);
-  }
-
-  return {
-    config: result.data,
-    path: configPath,
-  };
 }

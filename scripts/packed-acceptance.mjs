@@ -168,6 +168,7 @@ try {
 
   for (const script of [
     'mcp-stdio-smoke.mjs',
+    'packed-config-acceptance.mjs',
     'mcp-protocol-acceptance.mjs',
     'stored-baseline-acceptance.mjs',
     'mcp-golden-agent.mjs',
