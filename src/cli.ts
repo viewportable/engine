@@ -1282,6 +1282,7 @@ const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] ==
 program
   .name('viewportable')
   .description('Deterministic responsive QA for coding agents')
+  .addHelpText('after', '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium')
   .argument(
     explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
     'candidate URL (or config.url)',
@@ -1452,7 +1453,10 @@ program
   });
 
 try {
-  if (subcommand === 'mcp') {
+  if (subcommand === 'doctor' || subcommand === 'install') {
+    const { runBrowserCommand } = await import('./browser-commands.js');
+    await runBrowserCommand(subcommand, subcommandArgs);
+  } else if (subcommand === 'mcp') {
     if (subcommandArgs.length > 0) {
       throw new ViewportableCliError('viewportable mcp does not accept arguments');
     }

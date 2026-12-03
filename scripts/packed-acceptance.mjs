@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { verifyBrowserFailures } from './packed-browser-failures.mjs';
 
 const root = resolve('.');
 const temporary = await mkdtemp(join(tmpdir(), 'viewportable-packed-'));
@@ -115,12 +116,58 @@ try {
   assert.equal(executable, join(cliRoot, 'dist/cli.mjs'));
   assert.match(run(executable, ['--help'], cliProject), /viewportable/);
 
+  const emptyCacheEnv = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browserCache };
+  const missing = spawnSync(executable, ['doctor', '--json'], {
+    cwd: cliProject,
+    env: emptyCacheEnv,
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  assert.equal(missing.status, 2, missing.stderr);
+  assert.equal(JSON.parse(missing.stdout).code, 'chromium-not-installed');
+  assert.equal(existsSync(browserCache), false);
+  const missingScan = spawnSync(
+    executable,
+    ['scan', 'http://127.0.0.1:1', '--widths', '390', '--json'],
+    { cwd: cliProject, env: emptyCacheEnv, encoding: 'utf8', timeout: 30_000 },
+  );
+  assert.equal(missingScan.status, 2, missingScan.stderr);
+  assert.match(missingScan.stderr, /viewportable install chromium/);
+  assert.equal(missingScan.stdout, '');
+  const smokeScript = join(root, 'scripts/mcp-stdio-smoke.mjs');
+  process.stdout.write(run(process.execPath, [smokeScript, executable], cliProject, emptyCacheEnv));
+  assert.equal(existsSync(browserCache), false, 'Readiness checks must not install browsers');
+
+  // Explicit remediation in the same isolated cache, not the workspace browser cache.
+  const remediation = spawnSync(executable, ['install', 'chromium'], {
+    cwd: cliProject,
+    env: emptyCacheEnv,
+    encoding: 'utf8',
+    timeout: 330_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  assert.equal(remediation.status, 0, remediation.stderr || remediation.stdout);
+  assert.ok(existsSync(browserCache));
+  const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject, emptyCacheEnv));
+  assert.equal(ready.ready, true);
+  assert.match(ready.version, /^\d+\./);
+  process.stdout.write(
+    'Packed doctor: empty cache, no hidden downloads, explicit remediation OK\n',
+  );
+
+  await verifyBrowserFailures(executable, cliProject, emptyCacheEnv, browserCache);
+
   for (const script of [
     'mcp-stdio-smoke.mjs',
     'stored-baseline-acceptance.mjs',
     'mcp-golden-agent.mjs',
   ]) {
-    const output = run(process.execPath, [join(root, 'scripts', script), executable], cliProject);
+    const output = run(
+      process.execPath,
+      [join(root, 'scripts', script), executable],
+      cliProject,
+      emptyCacheEnv,
+    );
     process.stdout.write(output);
   }
   process.stdout.write('Packed CLI and Engine lockstep acceptance PASS\n');

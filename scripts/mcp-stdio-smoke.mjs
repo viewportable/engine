@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const env = { ...process.env, NO_COLOR: '1' };
 
-for (const command of ['scan', 'compare']) {
+for (const command of ['scan', 'compare', 'doctor', 'install']) {
   const result = spawnSync(process.execPath, [cli, command, '--help'], {
     encoding: 'utf8',
     env,
