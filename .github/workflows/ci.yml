@@ -528,7 +528,13 @@ jobs:
           const evidence = JSON.parse(readFileSync('.viewportable/action-project-compare/agent-evidence.json'));
           assert.equal(evidence.schemaVersion, 'viewportable.project-compare-evidence.v1');
           assert.equal(evidence.exitCode, 1);
-          assert.ok(evidence.routes.flatMap(r => r.evidence.findings).every(f => f.exactRange === null));
+          const findings = evidence.routes.flatMap(r => r.evidence.findings);
+          assert.ok(findings.length > 0);
+          for (const finding of findings) {
+            assert.equal(finding.range.kind, 'sampled');
+            assert.equal(finding.range.minWidth, null);
+            assert.equal(finding.range.maxWidth, null);
+          }
           NODE
           touch .viewportable/action-project-fixture/unavailable
 

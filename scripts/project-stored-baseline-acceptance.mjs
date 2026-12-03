@@ -80,11 +80,13 @@ try {
   );
   assert.equal(evidence.schemaVersion, 'viewportable.project-compare-evidence.v1');
   assert.ok(evidence.routes.every((route) => route.evidence.mode === 'compare'));
-  assert.ok(
-    evidence.routes
-      .flatMap((route) => route.evidence.findings)
-      .every((finding) => finding.exactRange == null),
-  );
+  const findings = evidence.routes.flatMap((route) => route.evidence.findings);
+  assert.ok(findings.length > 0);
+  for (const finding of findings) {
+    assert.equal(finding.range.kind, 'sampled');
+    assert.equal(finding.range.minWidth, null);
+    assert.equal(finding.range.maxWidth, null);
+  }
   unavailable = true;
   const partial = await run(['compare', '--json'], 2);
   assert.equal(partial.summary.infraFailureRoutes, 1);

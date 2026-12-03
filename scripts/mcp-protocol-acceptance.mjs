@@ -245,17 +245,24 @@ try {
             assert.equal(result.summary.findingRoutes, expected === 0 ? 0 : expected === 2 ? 1 : 2);
             assert.equal(result.summary.infraFailureRoutes, expected === 2 ? 1 : 0);
             assert.ok(result.routes.every((route) => route.evidence.mode === 'compare'));
-            assert.ok(
-              result.routes
-                .flatMap((route) => route.evidence.findings)
-                .every((finding) => finding.exactRange == null),
-            );
+            const findings = result.routes.flatMap((route) => route.evidence.findings);
+            assert.equal(findings.length, result.summary.findingCount);
+            assert.equal(findings.length > 0, expected !== 0);
+            for (const finding of findings) {
+              assert.equal(finding.range.kind, 'sampled');
+              assert.equal(finding.range.minWidth, null);
+              assert.equal(finding.range.maxWidth, null);
+            }
             if (call.nextState) projectState = call.nextState;
           }
           if (call.stored) {
             assert.equal(result.mode, 'compare');
             assert.ok(result.findings.some((finding) => finding.type === 'disappearance'));
-            assert.ok(result.findings.every((finding) => finding.exactRange == null));
+            for (const finding of result.findings) {
+              assert.equal(finding.range.kind, 'sampled');
+              assert.equal(finding.range.minWidth, null);
+              assert.equal(finding.range.maxWidth, null);
+            }
           }
         }
         step += 1;
