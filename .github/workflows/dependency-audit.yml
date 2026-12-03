@@ -1,0 +1,61 @@
+name: Dependency security audit
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - packages/engine/package.json
+      - .github/workflows/dependency-audit.yml
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - package-lock.json
+      - packages/engine/package.json
+      - .github/workflows/dependency-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Capture full and production-only advisory reports
+        shell: bash
+        run: |
+          for scope in full production; do
+            args=()
+            if [[ "$scope" = production ]]; then args+=(--omit=dev); fi
+            report="$RUNNER_TEMP/npm-audit-$scope.json"
+            status=0
+            npm audit "${args[@]}" --json > "$report" || status=$?
+            # Vulnerability findings are diagnostic during triage, not an audit transport error.
+            # Publication remains blocked by issue #92 until findings are reviewed.
+            node --input-type=module - "$report" "$status" "$scope" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const [filename, status, scope] = process.argv.slice(2);
+          const report = JSON.parse(readFileSync(filename, 'utf8'));
+          if (
+            !['0', '1'].includes(status) ||
+            report.error ||
+            report.auditReportVersion !== 2 ||
+            !report.vulnerabilities ||
+            !report.metadata?.vulnerabilities
+          ) {
+            throw new Error('npm audit did not return a valid advisory report: ' + scope);
+          }
+          console.log('npm audit scope: ' + scope);
+          console.log(JSON.stringify(report, null, 2));
+          NODE
+          done
