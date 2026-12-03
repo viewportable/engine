@@ -31,14 +31,19 @@ scope are not supported for stored project comparison.
 
 Stored mode rejects redirects away from the requested URL and overlapping or
 linked report files; it cannot claim exact boundaries between samples.
-New captures use baseline V2, adding browser locale, timezone, observed DPR,
+New captures use baseline V3, retaining V2 browser locale, timezone, observed DPR,
 Node version and stabilization policy, and replacing the clear-text readiness
 selector with a SHA-256 digest. Legacy V1 files remain readable with their
-original, narrower checks; older readers must not be used with V2 captures.
-The committed browser fixtures exercise V1 compatibility; dynamic acceptance
-exercises V2. Hashing is not anonymization. IDs, classes and test identifiers
-remain necessary matching evidence and require review before sharing.
-V2 also requires a versioned SHA-256 digest of generic-font metrics measured
+original, narrower checks; V2 remains readable with its original provenance.
+V3 stores a digest of the normalized semantic key and its matching quality
+instead of raw IDs, classes and test identifiers. Generated ID filtering and
+duplicate-key ambiguity are preserved. Candidate identities are hashed using
+the same algorithm; findings use digest keys while source attribution resolves
+against the live candidate. Reports can still contain sensitive CSS selectors,
+URLs and source evidence. Hashing is not anonymization: low-entropy identifiers
+can be guessed, and tag names and geometry remain visible. Review before sharing.
+The committed fixtures exercise V1; dynamic acceptance exercises V3.
+V2 and V3 require a versioned SHA-256 digest of generic-font metrics measured
 on a blank Chromium page before navigation, using fixed synthetic text across
 four font families, two weights and five writing-system samples. A mismatch
 fails closed. This is a bounded rendering probe, not a complete font inventory:
@@ -51,7 +56,7 @@ stored. With no state configured, the capture makes no application-state claim.
 A V1 baseline cannot be used for an explicitly state-bound comparison. This
 does not authenticate the application, provision sessions or verify database
 contents. Use separately controlled fixtures and trusted configuration.
-Full state orchestration and stronger identifier redaction remain follow-up work.
+Full state orchestration and stronger privacy controls remain follow-up work.
 See [trusted baseline selection](docs/trusted-stored-baselines.md) for approval
 and isolation requirements. V6 coverage remains separate.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.

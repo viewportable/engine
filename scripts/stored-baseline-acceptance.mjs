@@ -17,7 +17,7 @@ const server = createServer((request, response) => {
   }
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><body><main id="main" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
+    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -74,9 +74,13 @@ try {
   const approved = await readFile(baselinePath, 'utf8');
   assert.doesNotMatch(approved, /do-not-commit-me|private-(ready|attribute|placeholder)-marker/);
   const captured = JSON.parse(approved);
-  assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v2');
+  assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v3');
   assert.match(captured.provenance.stateDigest, /^[a-f0-9]{64}$/);
-  assert.doesNotMatch(approved, /synthetic-state/);
+  assert.doesNotMatch(approved, /synthetic-state|private-class-marker|private-test-marker/);
+  assert.ok(captured.surfaces.every((surface) => surface.nodes.every((node) =>
+    /^sha256:[a-f0-9]{64}$/.test(node.semanticKey.key) &&
+    Object.keys(node.attributes).every((key) => key === 'aria-hidden')
+  )));
   assert.match(captured.provenance.readySelectorDigest, /^[a-f0-9]{64}$/);
   assert.equal(captured.provenance.environment.devicePixelRatio, 1);
   assert.ok(captured.provenance.environment.locale);
@@ -147,6 +151,7 @@ try {
   const report = JSON.parse(changed.stdout);
   assert.equal(report.summary.viewportsChecked, 2);
   assert.equal(report.summary.boundaryProbes, 0);
+  assert.ok(report.findings.some((finding) => /^sha256:[a-f0-9]{64}$/.test(finding.subject.key)));
   assert.ok(
     report.findings.some(
       (finding) => finding.type === 'disappearance' && finding.exactRange === null,

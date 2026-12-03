@@ -11,6 +11,11 @@ export interface CrossVersionNodeKey {
   quality: CrossVersionMatchQuality;
 }
 
+export type NodeKeyResolver = (
+  node: LayoutNode,
+  nodesByIndex: Map<number, LayoutNode>,
+) => CrossVersionNodeKey | null;
+
 export interface CrossVersionNodeIndexEntry extends CrossVersionNodeKey {
   node: LayoutNode;
 }
@@ -112,18 +117,25 @@ export function crossVersionNodeKey(
   };
 }
 
-export function uniqueNodeByCrossVersionKey(nodes: LayoutNode[], key: string): LayoutNode | null {
-  return indexCrossVersionNodes(nodes).uniqueByKey.get(key)?.node ?? null;
+export function uniqueNodeByCrossVersionKey(
+  nodes: LayoutNode[],
+  key: string,
+  resolveKey: NodeKeyResolver = crossVersionNodeKey,
+): LayoutNode | null {
+  return indexCrossVersionNodes(nodes, resolveKey).uniqueByKey.get(key)?.node ?? null;
 }
 
-function indexCrossVersionNodes(nodes: LayoutNode[]): CrossVersionNodeIndex {
+function indexCrossVersionNodes(
+  nodes: LayoutNode[],
+  resolveKey: NodeKeyResolver,
+): CrossVersionNodeIndex {
   const nodesByIndex = new Map(nodes.map((node) => [node.index, node]));
   const grouped = new Map<string, CrossVersionNodeIndexEntry[]>();
 
   for (const node of nodes) {
     if (!node.isVisible) continue;
 
-    const identity = crossVersionNodeKey(node, nodesByIndex);
+    const identity = resolveKey(node, nodesByIndex);
     if (!identity) continue;
 
     const entries = grouped.get(identity.key) ?? [];
@@ -148,9 +160,11 @@ function indexCrossVersionNodes(nodes: LayoutNode[]): CrossVersionNodeIndex {
 export function matchCrossVersionNodes(
   baseline: LayoutNode[],
   candidate: LayoutNode[],
+  baselineKey: NodeKeyResolver = crossVersionNodeKey,
+  candidateKey: NodeKeyResolver = crossVersionNodeKey,
 ): CrossVersionNodeMatchResult {
-  const baselineIndex = indexCrossVersionNodes(baseline);
-  const candidateIndex = indexCrossVersionNodes(candidate);
+  const baselineIndex = indexCrossVersionNodes(baseline, baselineKey);
+  const candidateIndex = indexCrossVersionNodes(candidate, candidateKey);
   const matches: CrossVersionNodeMatch[] = [];
 
   for (const [key, baselineEntry] of baselineIndex.uniqueByKey) {
