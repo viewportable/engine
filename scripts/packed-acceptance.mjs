@@ -134,9 +134,7 @@ try {
   assert.match(missingScan.stderr, /viewportable install chromium/);
   assert.equal(missingScan.stdout, '');
   const smokeScript = join(root, 'scripts/mcp-stdio-smoke.mjs');
-  process.stdout.write(
-    run(process.execPath, [smokeScript, executable], cliProject, emptyCacheEnv),
-  );
+  process.stdout.write(run(process.execPath, [smokeScript, executable], cliProject, emptyCacheEnv));
   assert.equal(existsSync(browserCache), false, 'Readiness checks must not install browsers');
 
   // Explicit remediation in the same isolated cache, not the workspace browser cache.
