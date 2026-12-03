@@ -108,7 +108,10 @@ try {
     const first = JSON.parse(jsonRun.stdout);
     const second = JSON.parse(tsRun.stdout);
     assert.deepEqual(first.viewports, second.viewports);
-    assert.deepEqual(first.viewports.map((viewport) => viewport.width), [390, 768]);
+    assert.deepEqual(
+      first.viewports.map((viewport) => viewport.width),
+      [390, 768],
+    );
     assert.equal(first.url, url);
     assert.equal(second.url, url);
   } finally {

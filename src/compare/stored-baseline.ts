@@ -177,10 +177,7 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
 
   const generatedDirectories = ['.viewportable', '.slice', '.release']; // Historical generated paths.
   for (const generated of generatedDirectories) {
-    if (
-      inside(generated, directory) ||
-      inside(resolvedLocation(generated), baselineLocation)
-    ) {
+    if (inside(generated, directory) || inside(resolvedLocation(generated), baselineLocation)) {
       throw new Error('Stored baselines must not live inside ignored generated output');
     }
   }
