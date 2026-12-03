@@ -99,11 +99,17 @@ try {
   assert.equal(await readFile(baselinePath, 'utf8'), approved);
   wrongState = false;
 
-  await writeFile(configPath, JSON.stringify({ ...config, baseline: { ...config.baseline, state: 'other-state' } }));
+  await writeFile(
+    configPath,
+    JSON.stringify({ ...config, baseline: { ...config.baseline, state: 'other-state' } }),
+  );
   const declarationMismatch = await run(['compare', '--json']);
   assert.equal(declarationMismatch.code, 2);
   assert.match(declarationMismatch.stderr, /provenance differs.*stateDigest/);
-  await writeFile(configPath, JSON.stringify({ ...config, baseline: { directory: config.baseline.directory } }));
+  await writeFile(
+    configPath,
+    JSON.stringify({ ...config, baseline: { directory: config.baseline.directory } }),
+  );
   const live = await run(['compare', '--baseline-url', url, '--json']);
   assert.equal(live.code, 0, live.stderr);
   assert.notEqual(JSON.parse(live.stdout).baselineMode, 'stored');

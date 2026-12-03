@@ -355,7 +355,9 @@ async function readBaseline(directory: string): Promise<Baseline> {
 
 function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions): void {
   if (baseline.schemaVersion === 'viewportable.structural-baseline.v1' && options.baselineState) {
-    throw new Error('V1 baseline does not attest application state; update on an approved revision');
+    throw new Error(
+      'V1 baseline does not attest application state; update on an approved revision',
+    );
   }
   const widths = baseline.surfaces.map((capture) => capture.viewport.width);
   if (

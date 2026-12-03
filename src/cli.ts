@@ -1351,8 +1351,14 @@ program
       );
     }
 
-    if (resolved.baselineState && !explicitBaselineUpdate && (!explicitCompare || resolved.baselineUrl)) {
-      throw new ViewportableCliError('baseline.state is supported only by stored baseline commands');
+    if (
+      resolved.baselineState &&
+      !explicitBaselineUpdate &&
+      (!explicitCompare || resolved.baselineUrl)
+    ) {
+      throw new ViewportableCliError(
+        'baseline.state is supported only by stored baseline commands',
+      );
     }
     if (explicitScan && resolved.baselineUrl) {
       throw new ViewportableCliError('Use viewportable compare for baseline comparison');
