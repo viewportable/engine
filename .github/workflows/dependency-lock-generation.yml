@@ -1,0 +1,54 @@
+name: Dependency lock generation (temporary)
+
+on:
+  push:
+    branches: [chore/dependency-lock-generation]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Generate compatible dependency lock
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm update cross-spawn source-map-js vite --package-lock-only --ignore-scripts --no-audit
+          npm ci --ignore-scripts --no-audit
+      - name: Record exact lock bytes and checksums
+        run: |
+          sha256sum package-lock.json
+          echo 'BEGIN GENERATED LOCK'
+          cat package-lock.json
+          echo 'END GENERATED LOCK'
+      - name: Upload generated lock
+        uses: actions/upload-artifact@v7
+        with:
+          name: generated-dependency-lock
+          path: package-lock.json
+          retention-days: 7
+      - name: Audit resolved dependency tree
+        run: |
+          for scope in full production; do
+            args=()
+            if [[ "$scope" = production ]]; then args+=(--omit=dev); fi
+            status=0
+            report="$RUNNER_TEMP/audit-$scope.json"
+            npm audit "${args[@]}" --json > "$report" || status=$?
+            node --input-type=module - "$report" "$status" "$scope" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const [filename, status, scope] = process.argv.slice(2);
+          const report = JSON.parse(readFileSync(filename, 'utf8'));
+          if (!['0', '1'].includes(status) || report.error || !report.metadata?.vulnerabilities) {
+            throw new Error('Invalid audit report: ' + scope);
+          }
+          console.log('npm audit scope: ' + scope);
+          console.log(JSON.stringify(report, null, 2));
+          NODE
+          done
