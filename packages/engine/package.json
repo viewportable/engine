@@ -192,7 +192,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "zod": "^4.1.8"
+    "zod": "^4.6.6"
   },
   "peerDependencies": {
     "playwright": "^1.63.0"

@@ -40,8 +40,7 @@ jobs:
             report="$RUNNER_TEMP/npm-audit-$scope.json"
             status=0
             npm audit "${args[@]}" --json > "$report" || status=$?
-            # Vulnerability findings are diagnostic during triage, not an audit transport error.
-            # Publication remains blocked by issue #92 until findings are reviewed.
+            # Capture both reports even when advisories are present. Enforce the gate below.
             node --input-type=module - "$report" "$status" "$scope" <<'NODE'
           import { readFileSync } from 'node:fs';
           const [filename, status, scope] = process.argv.slice(2);
@@ -59,3 +58,17 @@ jobs:
           console.log(JSON.stringify(report, null, 2));
           NODE
           done
+      - name: Require clean dependency audits
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          for (const scope of ['full', 'production']) {
+            const report = JSON.parse(
+              readFileSync(process.env.RUNNER_TEMP + '/npm-audit-' + scope + '.json', 'utf8'),
+            );
+            if (report.metadata.vulnerabilities.total !== 0) {
+              console.error('Dependency audit failed: ' + scope);
+              process.exitCode = 1;
+            }
+          }
+          NODE
