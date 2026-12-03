@@ -115,6 +115,20 @@ try {
   assert.equal(executable, join(cliRoot, 'dist/cli.mjs'));
   assert.match(run(executable, ['--help'], cliProject), /viewportable/);
 
+  const emptyCacheEnv = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browserCache };
+  const missing = spawnSync(executable, ['doctor', '--json'], {
+    cwd: cliProject,
+    env: emptyCacheEnv,
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  assert.equal(missing.status, 2, missing.stderr);
+  assert.equal(JSON.parse(missing.stdout).code, 'chromium-not-installed');
+  assert.equal(existsSync(browserCache), false);
+  const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject));
+  assert.equal(ready.ready, true);
+  process.stdout.write('Packed doctor: empty cache fails closed; installed Chromium ready\n');
+
   for (const script of [
     'mcp-stdio-smoke.mjs',
     'stored-baseline-acceptance.mjs',

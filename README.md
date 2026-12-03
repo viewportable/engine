@@ -171,6 +171,17 @@ to:
 
 The PR body keeps links to both the red and green workflow/check evidence so the failing phase remains inspectable after the managed comment updates in place.
 
+## Browser readiness
+
+`viewportable doctor` checks Chromium readiness without downloading a browser. Use `viewportable doctor --json` for automation (exit 0 ready, exit 2 unavailable).
+
+```bash
+viewportable install chromium
+viewportable doctor
+```
+
+On supported Linux hosts, `viewportable install chromium --with-deps` explicitly requests system dependency installation too. It may require administrator privileges. Browser failures retain exit code 2; findings retain exit code 1. Installing the npm packages alone never installs Chromium.
+
 ## Local package development
 
 The private workspace contains the root `viewportable` CLI and `packages/engine` (`@viewportable/engine`). Their versions must match exactly. The CLI pins the tested Playwright version so a clean install uses the same Chromium revision as CI. Engine analysis and injected CDP capture do not need a browser installation; CLI scans use Playwright. Install Chromium explicitly before browser acceptance.
