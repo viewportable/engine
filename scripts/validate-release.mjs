@@ -144,7 +144,7 @@ for (const requiredFragment of [
   'project-results.json',
   'changed-files',
   'VIEWPORTABLE_CHANGED_FILES',
-  '${{ inputs.out }}/routes',
+  '${{ steps.scan.outputs.routes_path }}',
 ]) {
   if (!action.includes(requiredFragment)) {
     throw new Error(`action.yml is missing required release fragment: ${requiredFragment}`);
