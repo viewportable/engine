@@ -21,7 +21,11 @@ function fixture() {
     }
     response.setHeader('content-type', 'text/html');
     const hidden = broken && request.url === '/checkout';
-    response.end('<!doctype html><html><body><main><button id="action" style="display:' + (hidden ? 'none' : 'block') + '">Action</button></main></body></html>');
+    response.end(
+      '<!doctype html><html><body><main><button id="action" style="display:' +
+        (hidden ? 'none' : 'block') +
+        '">Action</button></main></body></html>',
+    );
   });
 }
 async function start(server) {
@@ -31,7 +35,9 @@ async function start(server) {
 async function run(args, expected) {
   try {
     const result = await promisify(execFile)(process.execPath, [cli, ...args], {
-      cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024,
+      cwd,
+      timeout: 60_000,
+      maxBuffer: 16 * 1024 * 1024,
     });
     assert.equal(expected, 0);
     return JSON.parse(result.stdout);
@@ -44,7 +50,14 @@ const reference = fixture();
 const candidate = fixture();
 try {
   const referenceUrl = await start(reference);
-  const config = { configVersion: 1, url: referenceUrl, routes: ['/', '/checkout'], widths: [390, 768], height: 900, wait: 0 };
+  const config = {
+    configVersion: 1,
+    url: referenceUrl,
+    routes: ['/', '/checkout'],
+    widths: [390, 768],
+    height: 900,
+    wait: 0,
+  };
   await writeFile(configPath, JSON.stringify(config));
   await run(['baseline', 'update', '--json'], 0);
   const approved = await readFile(baselinePath, 'utf8');
@@ -62,10 +75,16 @@ try {
   assert.equal(red.summary.findingRoutes, 1);
   assert.equal(red.summary.cleanRoutes, 1);
   assert.equal(red.summary.viewportsChecked, 4);
-  const evidence = JSON.parse(await readFile(join(cwd, '.viewportable/agent-evidence.json'), 'utf8'));
+  const evidence = JSON.parse(
+    await readFile(join(cwd, '.viewportable/agent-evidence.json'), 'utf8'),
+  );
   assert.equal(evidence.schemaVersion, 'viewportable.project-compare-evidence.v1');
   assert.ok(evidence.routes.every((route) => route.evidence.mode === 'compare'));
-  assert.ok(evidence.routes.flatMap((route) => route.evidence.findings).every((finding) => finding.exactRange == null));
+  assert.ok(
+    evidence.routes
+      .flatMap((route) => route.evidence.findings)
+      .every((finding) => finding.exactRange == null),
+  );
   unavailable = true;
   const partial = await run(['compare', '--json'], 2);
   assert.equal(partial.summary.infraFailureRoutes, 1);
@@ -77,7 +96,9 @@ try {
   await writeFile(configPath, JSON.stringify({ ...config, url, routes: ['/'] }));
   await run(['compare', '--json'], 2);
   assert.equal(await readFile(baselinePath, 'utf8'), approved);
-  process.stdout.write('Packed project stored baseline: atomic update, offline reference, route coverage and red-to-green PASS\n');
+  process.stdout.write(
+    'Packed project stored baseline: atomic update, offline reference, route coverage and red-to-green PASS\n',
+  );
 } finally {
   for (const server of [reference, candidate]) {
     if (server.listening) await new Promise((done) => server.close(done));

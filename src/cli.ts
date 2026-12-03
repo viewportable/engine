@@ -1383,14 +1383,24 @@ program
       }
       if (loaded.config.routes) {
         const execution = await compareStoredProject(
-          directory, url, loaded.config.routes, captureOptions, resolved.out,
+          directory,
+          url,
+          loaded.config.routes,
+          captureOptions,
+          resolved.out,
         );
         process.stdout.write(
           resolved.json
             ? JSON.stringify(execution.report, null, 2) + '\n'
-            : 'Project comparison: ' + execution.report.summary.routesChecked + '/' +
-              execution.report.summary.routesRequested + ' routes checked; ' +
-              execution.report.summary.findingCount + ' finding(s); exit ' + execution.exitCode + '\n',
+            : 'Project comparison: ' +
+                execution.report.summary.routesChecked +
+                '/' +
+                execution.report.summary.routesRequested +
+                ' routes checked; ' +
+                execution.report.summary.findingCount +
+                ' finding(s); exit ' +
+                execution.exitCode +
+                '\n',
         );
         process.exitCode = execution.exitCode;
         return;
@@ -1401,7 +1411,9 @@ program
 
     if (resolved.baselineUrl) {
       if (loaded.config.routes || loaded.config.routeDiscovery) {
-        throw new ViewportableCliError('Live comparison supports only a single page; use stored project baselines');
+        throw new ViewportableCliError(
+          'Live comparison supports only a single page; use stored project baselines',
+        );
       }
       if (resolved.changedFile.length > 0) {
         throw new ViewportableCliError('--changed-file is supported only for project scans');

@@ -23,15 +23,17 @@ export const ProjectCompareEvidenceV1Schema = z
         durationMs: z.number().nonnegative(),
       })
       .strict(),
-    routes: z.array(
-      z
-        .object({
-          route: z.string().min(1),
-          url: z.string().url(),
-          evidence: AgentEvidenceV5Schema,
-        })
-        .strict(),
-    ).min(1),
+    routes: z
+      .array(
+        z
+          .object({
+            route: z.string().min(1),
+            url: z.string().url(),
+            evidence: AgentEvidenceV5Schema,
+          })
+          .strict(),
+      )
+      .min(1),
     evidence: z
       .object({
         reportPath: z.string().min(1),
@@ -56,13 +58,18 @@ export const ProjectCompareEvidenceV1Schema = z
       summary.cleanRoutes !== clean ||
       summary.findingRoutes !== findings ||
       summary.infraFailureRoutes !== failed ||
-      summary.viewportsChecked !== routes.reduce((sum, route) => sum + route.summary.viewportsChecked, 0) ||
+      summary.viewportsChecked !==
+        routes.reduce((sum, route) => sum + route.summary.viewportsChecked, 0) ||
       summary.findingCount !== routes.reduce((sum, route) => sum + route.summary.findingCount, 0) ||
       value.exitCode !== expected ||
-      value.outcome !== (expected === 2 ? 'infra_failure' : expected === 1 ? 'findings' : 'clean') ||
+      value.outcome !==
+        (expected === 2 ? 'infra_failure' : expected === 1 ? 'findings' : 'clean') ||
       (expected === 2 ? value.error === null : value.error !== null)
     ) {
-      context.addIssue({ code: 'custom', message: 'Inconsistent project comparison coverage or outcome' });
+      context.addIssue({
+        code: 'custom',
+        message: 'Inconsistent project comparison coverage or outcome',
+      });
     }
   });
 

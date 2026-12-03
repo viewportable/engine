@@ -24,9 +24,7 @@ export async function compareStoredProject(
   for (const [index, result] of results.entries()) {
     const routeOut = path.join(outDir, 'routes', String(index + 1).padStart(3, '0'));
     const reportPath = path.join(routeOut, 'structural-diff.json');
-    const exitCode = result.report
-      ? result.report.summary.introducedChanges > 0 ? 1 : 0
-      : 2;
+    const exitCode = result.report ? (result.report.summary.introducedChanges > 0 ? 1 : 0) : 2;
     if (result.report) await writeStructuralCompareReport(routeOut, result.report);
     const evidence = buildCanonicalAgentEvidenceV5({
       mode: 'compare',
@@ -37,7 +35,10 @@ export async function compareStoredProject(
       stderr: result.error ?? '',
     });
     await mkdir(routeOut, { recursive: true });
-    await writeFile(path.join(routeOut, 'agent-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
+    await writeFile(
+      path.join(routeOut, 'agent-evidence.json'),
+      JSON.stringify(evidence, null, 2) + '\n',
+    );
     entries.push({ route: result.route, url: result.url, evidence });
   }
   const cleanRoutes = entries.filter((entry) => entry.evidence.exitCode === 0).length;
@@ -50,7 +51,10 @@ export async function compareStoredProject(
     cleanRoutes,
     findingRoutes,
     infraFailureRoutes,
-    viewportsChecked: entries.reduce((sum, entry) => sum + entry.evidence.summary.viewportsChecked, 0),
+    viewportsChecked: entries.reduce(
+      (sum, entry) => sum + entry.evidence.summary.viewportsChecked,
+      0,
+    ),
     findingCount: entries.reduce((sum, entry) => sum + entry.evidence.summary.findingCount, 0),
     durationMs: Date.now() - startedAt,
   };
@@ -85,6 +89,9 @@ export async function compareStoredProject(
   };
   await mkdir(outDir, { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-  await writeFile(path.join(outDir, 'agent-evidence.json'), JSON.stringify(agentEvidence, null, 2) + '\n');
+  await writeFile(
+    path.join(outDir, 'agent-evidence.json'),
+    JSON.stringify(agentEvidence, null, 2) + '\n',
+  );
   return { report, exitCode };
 }
