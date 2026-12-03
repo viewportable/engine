@@ -84,9 +84,9 @@ describe('stored project baseline manifest', () => {
     expect(validateProjectStoredBaseline(v2, targets, options).size).toBe(2);
     expect(() =>
       validateProjectStoredBaseline({ ...v2, routes: manifest.routes }, targets, options),
-    ).toThrow();
+    ).toThrow('Invalid input');
     const v3 = { ...v2, schemaVersion: 'viewportable.project-structural-baseline.v3' };
-    expect(() => validateProjectStoredBaseline(v3, targets, options)).toThrow();
+    expect(() => validateProjectStoredBaseline(v3, targets, options)).toThrow('Invalid input');
   });
 
   it('rejects ambiguous normalized and cross-origin routes', () => {
