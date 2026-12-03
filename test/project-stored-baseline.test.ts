@@ -104,6 +104,12 @@ describe('stored baseline provenance', () => {
     expect(differingProvenance(expected, { browserVersion: '1' })).toEqual(['environment']);
   });
 
+  it('identifies a font metrics digest mismatch', () => {
+    const expected = { environment: { fontMetricsDigest: 'a'.repeat(64) } };
+    const actual = { environment: { fontMetricsDigest: 'b'.repeat(64) } };
+    expect(differingProvenance(expected, actual)).toEqual(['environment.fontMetricsDigest']);
+  });
+
   it('does not require V2 fields when comparing a legacy V1 baseline', () => {
     expect(differingProvenance({ browserVersion: '1' }, { browserVersion: '1' })).toEqual([]);
   });

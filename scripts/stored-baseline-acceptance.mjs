@@ -77,6 +77,8 @@ try {
   assert.equal(captured.provenance.environment.devicePixelRatio, 1);
   assert.ok(captured.provenance.environment.locale);
   assert.ok(captured.provenance.environment.timezone);
+  assert.equal(captured.provenance.environment.fontProbe, 'generic-font-metrics-v1');
+  assert.match(captured.provenance.environment.fontMetricsDigest, /^[a-f0-9]{64}$/);
   const clean = await run(['compare', '--json']);
   assert.equal(clean.code, 0, clean.stderr);
   assert.equal(JSON.parse(clean.stdout).baselineMode, 'stored');
@@ -150,6 +152,15 @@ try {
   const environmentMismatch = await run(['compare', '--json']);
   assert.equal(environmentMismatch.code, 2);
   assert.match(environmentMismatch.stderr, /provenance differs.*environment.timezone/);
+
+  const wrongFont = JSON.parse(approved);
+  wrongFont.provenance.environment.fontMetricsDigest = '0'.repeat(64);
+  const wrongFontBytes = JSON.stringify(wrongFont);
+  await writeFile(baselinePath, wrongFontBytes);
+  const fontMismatch = await run(['compare', '--json']);
+  assert.equal(fontMismatch.code, 2);
+  assert.match(fontMismatch.stderr, /provenance differs.*environment.fontMetricsDigest/);
+  assert.equal(await readFile(baselinePath, 'utf8'), wrongFontBytes);
 
   const incomplete = JSON.parse(approved);
   delete incomplete.surfaces[0].nodes[0].styles.transform;

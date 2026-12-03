@@ -8,6 +8,7 @@ import { installStabilization } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
 import { buildStructuralFindings } from './findings.js';
+import { FONT_PROBE, fontEnvironmentDigest } from './font-environment.js';
 import { aggregateStructuralChangeRanges } from './ranges.js';
 import {
   navigateAndCapture,
@@ -70,6 +71,8 @@ const environmentSchema = z
     timezone: z.string().min(1),
     devicePixelRatio: z.literal(1),
     stabilization: z.literal('fonts-ready-scroll-origin-v1'),
+    fontProbe: z.literal(FONT_PROBE),
+    fontMetricsDigest: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
 const provenanceV2Schema = provenanceSchema
@@ -188,6 +191,8 @@ async function provenanceV2(
       ...browserEnvironment,
       nodeVersion: process.version,
       stabilization: 'fonts-ready-scroll-origin-v1',
+      fontProbe: FONT_PROBE,
+      fontMetricsDigest: await fontEnvironmentDigest(runtime.page),
     },
   });
 }

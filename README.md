@@ -38,7 +38,12 @@ original, narrower checks; older readers must not be used with V2 captures.
 The committed browser fixtures exercise V1 compatibility; dynamic acceptance
 exercises V2. Hashing is not anonymization. IDs, classes and test identifiers
 remain necessary matching evidence and require review before sharing.
-Font inventory, application state and stronger redaction remain follow-up work.
+V2 also requires a versioned SHA-256 digest of generic-font metrics measured
+on a blank Chromium page before navigation, using fixed synthetic text across
+four font families, two weights and five writing-system samples. A mismatch
+fails closed. This is a bounded rendering probe, not a complete font inventory:
+it does not attest to every installed font or application-loaded web fonts.
+Application state and stronger redaction remain follow-up work.
 See [trusted baseline selection](docs/trusted-stored-baselines.md) for approval
 and isolation requirements. V6 coverage remains separate.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.
