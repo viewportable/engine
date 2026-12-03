@@ -17,12 +17,22 @@ viewportable compare
 viewportable compare --baseline-url http://localhost:3001
 ```
 
-Stored Chromium baselines are single-page, sampled structural evidence in
-`viewportable/baselines/chromium.json`; review identifiers before committing.
-Use the same browser build, OS/architecture, viewport matrix, route and readiness
-settings. Baseline updates are explicit; compare never rewrites the baseline.
-Stored mode rejects redirects away from the requested URL and overlapping or linked report files; it cannot claim exact boundaries between samples. Multi-route baselines,
-full rendering provenance and V6 coverage are follow-up work.
+Stored Chromium baselines contain sampled structural evidence. Single-page baselines
+use `viewportable/baselines/chromium.json`. An explicit multi-route configuration
+uses one atomic `viewportable/baselines/chromium.project.json` manifest.
+Review identifiers before committing either file. Use the same browser build,
+OS/architecture, viewport matrix, route set and readiness settings.
+Baseline updates are explicit; compare never rewrites the baseline.
+
+For project comparisons, configure the complete set of origin-relative routes.
+The candidate may run on a different origin; normalized route keys and viewport
+matrices must match the approved baseline. Route discovery and changed-file
+scope are not supported for stored project comparison.
+
+Stored mode rejects redirects away from the requested URL and overlapping or
+linked report files; it cannot claim exact boundaries between samples.
+Full rendering provenance, trusted baseline approval, a checked-in reproducible
+browser-captured fixture and V6 coverage remain follow-up work.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.
 This interface is not yet published to npm.
 
@@ -817,7 +827,7 @@ jobs:
 
 The action uploads the rich Engine report plus `.viewportable/agent-evidence.json` as `viewportable-results` by default. Single-page and compare runs expose strict Canonical Agent Evidence V5. Project scans expose `project-results.json`, the project evidence envelope at `agent_evidence_path`, and the retained `routes/` evidence tree. Use the `out` and `artifact-name` inputs to change those values. Set `install-browser: 'false'` only when Playwright Chromium and its OS dependencies are already installed earlier in the job.
 
-For stored-baseline PR comparison, use `mode: compare` without `baseline-url`. The candidate URL can come from `url` or JSON config. The Action never updates approved baselines. Use `baseline-dir` to override the configured directory. MCP `compare` likewise defaults to the stored baseline: omit `baselineUrl`, optionally pass `candidateUrl` (otherwise config.url) and `baselineDir`. Stored comparisons are sampled-only. CLI project comparison accepts an explicit complete routes list; discovery and changed-file scope fail closed. Project MCP/Action integration is a separate acceptance gate. Existing Action invocations without mode retain auto behavior (scan without a baseline input, compare with one).
+For stored-baseline PR comparison, use `mode: compare` without `baseline-url`. The candidate URL can come from `url` or JSON config. The Action never updates approved baselines. Use `baseline-dir` to override the configured directory. MCP `compare` likewise defaults to the stored baseline: omit `baselineUrl`, optionally pass `candidateUrl` (otherwise config.url) and `baselineDir`. Stored comparisons are sampled-only. CLI, MCP and Action support project comparison with an explicit complete routes list; discovery and changed-file scope fail closed. Project comparisons write `project-compare-results.json` and `agent-evidence.json` (schema `viewportable.project-compare-evidence.v1`), with per-execution route artifacts under `routes/compare-*/`. Exit 0 means clean, 1 means introduced findings, and 2 means infrastructure or incompatible baseline failure. Infrastructure failure takes precedence over findings, while evidence from successful routes is retained. These contracts are distinct from project scan. Existing Action invocations without mode retain auto behavior (scan without a baseline input, compare with one).
 
 For explicit live-to-live structural PR comparison, pass the candidate URL as `url` and the reference render as `baseline-url`:
 
