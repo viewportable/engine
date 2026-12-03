@@ -59,7 +59,9 @@ describe('stored project baseline manifest', () => {
 
   it('rejects ambiguous normalized and cross-origin routes', () => {
     expect(() => storedProjectTargets('http://localhost', ['/a/../', '/'])).toThrow('Duplicate');
-    expect(() => storedProjectTargets('http://localhost', ['//example.com'])).toThrow('origin-relative');
+    expect(() => storedProjectTargets('http://localhost', ['//example.com'])).toThrow(
+      'origin-relative',
+    );
     expect(() => storedProjectTargets('http://localhost', [])).toThrow('explicit routes');
   });
 
@@ -68,7 +70,11 @@ describe('stored project baseline manifest', () => {
       'route set differs',
     );
     expect(() =>
-      validateProjectStoredBaseline({ ...manifest, routes: [manifest.routes[0]] }, targets, options),
+      validateProjectStoredBaseline(
+        { ...manifest, routes: [manifest.routes[0]] },
+        targets,
+        options,
+      ),
     ).toThrow('route set differs');
     expect(() =>
       validateProjectStoredBaseline(

@@ -389,7 +389,9 @@ export async function runProjectStoredCompare(
   const filename = path.join(directory, PROJECT_BASELINE_FILENAME);
   const entry = existingEntry(filename);
   if (!entry?.isFile() || entry.nlink > 1) {
-    throw new Error('Missing or unsafe project baseline; run viewportable baseline update on an approved revision');
+    throw new Error(
+      'Missing or unsafe project baseline; run viewportable baseline update on an approved revision',
+    );
   }
   const baselines = validateProjectStoredBaseline(
     JSON.parse(await readFile(filename, 'utf8')),
@@ -412,7 +414,12 @@ export async function runStoredCompare(
   options: StructuralCompareRunOptions,
 ): Promise<StructuralCompareReport> {
   const baseline = await readBaseline(directory);
-  return compareStoredBaseline(baseline, path.join(directory, BASELINE_FILENAME), candidateUrl, options);
+  return compareStoredBaseline(
+    baseline,
+    path.join(directory, BASELINE_FILENAME),
+    candidateUrl,
+    options,
+  );
 }
 
 async function compareStoredBaseline(
