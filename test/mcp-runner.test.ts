@@ -45,6 +45,7 @@ describe('Viewportable MCP runner', () => {
 
   it('allows stored compare with a candidate URL from config', () => {
     const schema = createViewportableMcpServer().toolInputSchemaJson('compare');
+    if (!schema) throw new Error('Missing compare tool input schema');
     expect(schema.required ?? []).not.toContain('baselineUrl');
     expect(schema.required ?? []).not.toContain('candidateUrl');
     const args = buildEngineArgs({
