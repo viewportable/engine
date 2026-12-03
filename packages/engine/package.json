@@ -1,0 +1,200 @@
+{
+  "name": "@viewportable/engine",
+  "version": "0.1.0-rc.1",
+  "private": true,
+  "description": "Canonical deterministic responsive diagnostics and CDP capture",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/viewportable/engine.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/engine.d.ts",
+      "import": "./dist/engine.js"
+    },
+    "./analyze/element-protrusion": {
+      "types": "./dist/analyze/element-protrusion.d.ts",
+      "import": "./dist/analyze/element-protrusion.js"
+    },
+    "./analyze/small-range-overlap": {
+      "types": "./dist/analyze/small-range-overlap.d.ts",
+      "import": "./dist/analyze/small-range-overlap.js"
+    },
+    "./analyze/wrapping-group": {
+      "types": "./dist/analyze/wrapping-group.d.ts",
+      "import": "./dist/analyze/wrapping-group.js"
+    },
+    "./analyze/wrapping-reflow": {
+      "types": "./dist/analyze/wrapping-reflow.d.ts",
+      "import": "./dist/analyze/wrapping-reflow.js"
+    },
+    "./analyze/wrapping": {
+      "types": "./dist/analyze/wrapping.d.ts",
+      "import": "./dist/analyze/wrapping.js"
+    },
+    "./boundary": {
+      "types": "./dist/boundary.d.ts",
+      "import": "./dist/boundary.js"
+    },
+    "./capture": {
+      "types": "./dist/capture.d.ts",
+      "import": "./dist/capture.js"
+    },
+    "./cdp-transport": {
+      "types": "./dist/cdp-transport.d.ts",
+      "import": "./dist/cdp-transport.js"
+    },
+    "./compare/boundaries": {
+      "types": "./dist/compare/boundaries.d.ts",
+      "import": "./dist/compare/boundaries.js"
+    },
+    "./compare/findings": {
+      "types": "./dist/compare/findings.d.ts",
+      "import": "./dist/compare/findings.js"
+    },
+    "./compare/node-match": {
+      "types": "./dist/compare/node-match.d.ts",
+      "import": "./dist/compare/node-match.js"
+    },
+    "./compare/ranges": {
+      "types": "./dist/compare/ranges.d.ts",
+      "import": "./dist/compare/ranges.js"
+    },
+    "./compare/structural-diff": {
+      "types": "./dist/compare/structural-diff.d.ts",
+      "import": "./dist/compare/structural-diff.js"
+    },
+    "./contracts/agent-evidence-v2": {
+      "types": "./dist/contracts/agent-evidence-v2.d.ts",
+      "import": "./dist/contracts/agent-evidence-v2.js"
+    },
+    "./contracts/agent-evidence-v3": {
+      "types": "./dist/contracts/agent-evidence-v3.d.ts",
+      "import": "./dist/contracts/agent-evidence-v3.js"
+    },
+    "./contracts/agent-evidence-v4": {
+      "types": "./dist/contracts/agent-evidence-v4.d.ts",
+      "import": "./dist/contracts/agent-evidence-v4.js"
+    },
+    "./contracts/agent-evidence-v5": {
+      "types": "./dist/contracts/agent-evidence-v5.d.ts",
+      "import": "./dist/contracts/agent-evidence-v5.js"
+    },
+    "./contracts/agent-evidence": {
+      "types": "./dist/contracts/agent-evidence.d.ts",
+      "import": "./dist/contracts/agent-evidence.js"
+    },
+    "./contracts/build-agent-evidence-v2": {
+      "types": "./dist/contracts/build-agent-evidence-v2.d.ts",
+      "import": "./dist/contracts/build-agent-evidence-v2.js"
+    },
+    "./contracts/build-agent-evidence-v3": {
+      "types": "./dist/contracts/build-agent-evidence-v3.d.ts",
+      "import": "./dist/contracts/build-agent-evidence-v3.js"
+    },
+    "./contracts/build-agent-evidence-v4": {
+      "types": "./dist/contracts/build-agent-evidence-v4.d.ts",
+      "import": "./dist/contracts/build-agent-evidence-v4.js"
+    },
+    "./contracts/build-agent-evidence-v5": {
+      "types": "./dist/contracts/build-agent-evidence-v5.d.ts",
+      "import": "./dist/contracts/build-agent-evidence-v5.js"
+    },
+    "./contracts/build-agent-evidence": {
+      "types": "./dist/contracts/build-agent-evidence.d.ts",
+      "import": "./dist/contracts/build-agent-evidence.js"
+    },
+    "./contracts/project-agent-evidence-v1": {
+      "types": "./dist/contracts/project-agent-evidence-v1.d.ts",
+      "import": "./dist/contracts/project-agent-evidence-v1.js"
+    },
+    "./detect/fixed-collision": {
+      "types": "./dist/detect/fixed-collision.d.ts",
+      "import": "./dist/detect/fixed-collision.js"
+    },
+    "./detect/fixed-occlusion": {
+      "types": "./dist/detect/fixed-occlusion.d.ts",
+      "import": "./dist/detect/fixed-occlusion.js"
+    },
+    "./detect/overflow": {
+      "types": "./dist/detect/overflow.d.ts",
+      "import": "./dist/detect/overflow.js"
+    },
+    "./detector": {
+      "types": "./dist/detector.d.ts",
+      "import": "./dist/detector.js"
+    },
+    "./diagnose": {
+      "types": "./dist/diagnose.d.ts",
+      "import": "./dist/diagnose.js"
+    },
+    "./grouping": {
+      "types": "./dist/grouping.d.ts",
+      "import": "./dist/grouping.js"
+    },
+    "./project-route": {
+      "types": "./dist/project-route.d.ts",
+      "import": "./dist/project-route.js"
+    },
+    "./relationships/containment": {
+      "types": "./dist/relationships/containment.d.ts",
+      "import": "./dist/relationships/containment.js"
+    },
+    "./relationships/intervals": {
+      "types": "./dist/relationships/intervals.d.ts",
+      "import": "./dist/relationships/intervals.js"
+    },
+    "./relationships/overlap": {
+      "types": "./dist/relationships/overlap.d.ts",
+      "import": "./dist/relationships/overlap.js"
+    },
+    "./relationships/rows": {
+      "types": "./dist/relationships/rows.d.ts",
+      "import": "./dist/relationships/rows.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
+    },
+    "./selector": {
+      "types": "./dist/selector.d.ts",
+      "import": "./dist/selector.js"
+    },
+    "./surface": {
+      "types": "./dist/surface.d.ts",
+      "import": "./dist/surface.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./execution": {
+      "types": "./dist/execution.d.ts",
+      "import": "./dist/execution.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.1.8"
+  },
+  "peerDependencies": {
+    "playwright": "^1.63.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
