@@ -177,3 +177,30 @@ describe('GitHub pull request evidence', () => {
     });
   });
 });
+
+describe('Stored project comparison reporting', () => {
+  it('does not describe partial evaluation as clean', () => {
+    const report = {
+      mode: 'project-compare',
+      baselineMode: 'stored',
+      summary: {
+        routesRequested: 2,
+        routesChecked: 1,
+        infraFailureRoutes: 1,
+        findingRoutes: 1,
+        findingCount: 2,
+        viewportsChecked: 2,
+      },
+      routes: [
+        { route: '/', outcome: 'findings', summary: { findingCount: 2 } },
+        { route: '/settings', outcome: 'infra_failure', summary: { findingCount: 0 } },
+      ],
+    };
+    const markdown = renderPullRequestComment(report, { baselineSha: '1234567890abcdef' });
+    expect(markdown).toContain('Project comparison incomplete');
+    expect(markdown).toContain('1/2 routes checked');
+    expect(markdown).toContain('/settings');
+    expect(markdown).not.toContain('No structural regressions');
+    expect(markdown).not.toContain('1234567890ab');
+  });
+});

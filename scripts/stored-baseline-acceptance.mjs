@@ -8,6 +8,8 @@ import { join, resolve } from 'node:path';
 const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
 let broken = false;
+let wrongState = false;
+let protruding = false;
 const server = createServer((request, response) => {
   if (request.url === '/redirect') {
     response.writeHead(302, { location: '/' });
@@ -16,14 +18,21 @@ const server = createServer((request, response) => {
   }
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html><body><main id="main"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me"></main></body></html>`,
+    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><head><style>#probe { width: ${protruding ? 300 : 40}px; } #probe-parent { width: 100px; }</style></head><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"><div id="probe-parent"><div id="probe">Probe</div></div></main></body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const url = `http://127.0.0.1:${address.port}/`;
-const config = { url, widths: [375, 768], height: 667, wait: 0 };
+const config = {
+  url,
+  widths: [375, 768],
+  height: 667,
+  wait: 0,
+  readySelector: '[data-ready="private-ready-marker"]',
+  baseline: { directory: 'viewportable/baselines', state: 'synthetic-state' },
+};
 const configPath = join(cwd, 'viewportable.config.json');
 const baselinePath = join(cwd, 'viewportable/baselines/chromium.json');
 
@@ -64,7 +73,26 @@ try {
   const updated = await run(['baseline', 'update', '--json']);
   assert.equal(updated.code, 0, updated.stderr);
   const approved = await readFile(baselinePath, 'utf8');
-  assert.doesNotMatch(approved, /do-not-commit-me/);
+  assert.doesNotMatch(approved, /do-not-commit-me|private-(ready|attribute|placeholder)-marker/);
+  const captured = JSON.parse(approved);
+  assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v3');
+  assert.match(captured.provenance.stateDigest, /^[a-f0-9]{64}$/);
+  assert.doesNotMatch(approved, /synthetic-state|private-class-marker|private-test-marker/);
+  assert.ok(
+    captured.surfaces.every((surface) =>
+      surface.nodes.every(
+        (node) =>
+          /^sha256:[a-f0-9]{64}$/.test(node.semanticKey.key) &&
+          Object.keys(node.attributes).every((key) => key === 'aria-hidden'),
+      ),
+    ),
+  );
+  assert.match(captured.provenance.readySelectorDigest, /^[a-f0-9]{64}$/);
+  assert.equal(captured.provenance.environment.devicePixelRatio, 1);
+  assert.ok(captured.provenance.environment.locale);
+  assert.ok(captured.provenance.environment.timezone);
+  assert.equal(captured.provenance.environment.fontProbe, 'generic-font-metrics-v1');
+  assert.match(captured.provenance.environment.fontMetricsDigest, /^[a-f0-9]{64}$/);
   const clean = await run(['compare', '--json']);
   assert.equal(clean.code, 0, clean.stderr);
   assert.equal(JSON.parse(clean.stdout).baselineMode, 'stored');
@@ -72,9 +100,45 @@ try {
   const storedReport = JSON.parse(await readFile(reportPath, 'utf8'));
   assert.equal(storedReport.baselineMode, 'stored');
 
+  protruding = true;
+  const sourceRun = await run(['compare', '--json']);
+  assert.equal(sourceRun.code, 1, sourceRun.stderr);
+  const sourceReport = JSON.parse(sourceRun.stdout);
+  assert.ok(
+    sourceReport.findings.some(
+      (finding) =>
+        finding.type === 'protrusion' &&
+        /^sha256:[a-f0-9]{64}$/.test(finding.subject.key) &&
+        finding.source !== null,
+    ),
+    'Redacted semantic keys must resolve to live candidate CSS source evidence',
+  );
+  protruding = false;
+
+  wrongState = true;
+  const stateMismatch = await run(['compare', '--json']);
+  assert.equal(stateMismatch.code, 2);
+  assert.match(stateMismatch.stderr, /application state marker/);
+  const stateUpdate = await run(['baseline', 'update', '--json']);
+  assert.equal(stateUpdate.code, 2);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+  wrongState = false;
+
+  await writeFile(
+    configPath,
+    JSON.stringify({ ...config, baseline: { ...config.baseline, state: 'other-state' } }),
+  );
+  const declarationMismatch = await run(['compare', '--json']);
+  assert.equal(declarationMismatch.code, 2);
+  assert.match(declarationMismatch.stderr, /provenance differs.*stateDigest/);
+  await writeFile(
+    configPath,
+    JSON.stringify({ ...config, baseline: { directory: config.baseline.directory } }),
+  );
   const live = await run(['compare', '--baseline-url', url, '--json']);
   assert.equal(live.code, 0, live.stderr);
   assert.notEqual(JSON.parse(live.stdout).baselineMode, 'stored');
+  await writeFile(configPath, JSON.stringify(config));
 
   const overlap = await run(['compare', '--out', 'viewportable/baselines', '--json']);
   assert.equal(overlap.code, 2);
@@ -99,7 +163,7 @@ try {
   await writeFile(configPath, JSON.stringify({ ...config, routes: ['/'] }));
   const unsupported = await run(['compare', '--json']);
   assert.equal(unsupported.code, 2);
-  assert.match(unsupported.stderr, /single page/);
+  assert.match(unsupported.stderr, /project baseline/);
   await writeFile(configPath, JSON.stringify(config));
 
   broken = true;
@@ -108,6 +172,7 @@ try {
   const report = JSON.parse(changed.stdout);
   assert.equal(report.summary.viewportsChecked, 2);
   assert.equal(report.summary.boundaryProbes, 0);
+  assert.ok(report.findings.some((finding) => /^sha256:[a-f0-9]{64}$/.test(finding.subject.key)));
   assert.ok(
     report.findings.some(
       (finding) => finding.type === 'disappearance' && finding.exactRange === null,
@@ -131,6 +196,29 @@ try {
   assert.equal(provenance.code, 2);
   assert.match(provenance.stderr, /provenance differs.*browserVersion/);
   assert.equal(await readFile(baselinePath, 'utf8'), incompatibleBytes);
+
+  const wrongEnvironment = JSON.parse(approved);
+  wrongEnvironment.provenance.environment.timezone = 'incompatible-timezone';
+  await writeFile(baselinePath, JSON.stringify(wrongEnvironment));
+  const environmentMismatch = await run(['compare', '--json']);
+  assert.equal(environmentMismatch.code, 2);
+  assert.match(environmentMismatch.stderr, /provenance differs.*environment.timezone/);
+
+  const wrongFont = JSON.parse(approved);
+  wrongFont.provenance.environment.fontMetricsDigest = '0'.repeat(64);
+  const wrongFontBytes = JSON.stringify(wrongFont);
+  await writeFile(baselinePath, wrongFontBytes);
+  const fontMismatch = await run(['compare', '--json']);
+  assert.equal(fontMismatch.code, 2);
+  assert.match(fontMismatch.stderr, /provenance differs.*environment.fontMetricsDigest/);
+  assert.equal(await readFile(baselinePath, 'utf8'), wrongFontBytes);
+
+  const leaked = JSON.parse(approved);
+  leaked.surfaces[0].nodes[0].attributes.id = 'unexpected-raw-identifier';
+  await writeFile(baselinePath, JSON.stringify(leaked));
+  const rawIdentifier = await run(['compare', '--json']);
+  assert.equal(rawIdentifier.code, 2);
+  assert.match(rawIdentifier.stderr, /Cannot read stored baseline/);
 
   const incomplete = JSON.parse(approved);
   delete incomplete.surfaces[0].nodes[0].styles.transform;

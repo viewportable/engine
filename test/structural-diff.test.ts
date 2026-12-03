@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compareStructuralSurfaces } from '../src/compare/structural-diff.js';
+import { redactedNodeKey } from '../src/compare/redacted-node-key.js';
 import type { SurfaceSnapshot } from '../src/surface.js';
 import type { LayoutNode } from '../src/types.js';
 
@@ -38,6 +39,37 @@ function surface(nodes: LayoutNode[]): SurfaceSnapshot<LayoutNode> {
 }
 
 describe('compareStructuralSurfaces', () => {
+  it('preserves matching and finding counts with hashed normalized semantic keys', () => {
+    const baseline = surface([
+      node(1, -1, 'root', { x: 0, y: 0, width: 200, height: 80 }),
+      node(2, 1, 'checkout', { x: 0, y: 0, width: 100, height: 40 }),
+      node(
+        3,
+        1,
+        'abc123456',
+        { x: 100, y: 0, width: 50, height: 40 },
+        {
+          attributes: { id: 'abc123456', class: 'stable widget_aabbcc' },
+        },
+      ),
+    ]);
+    const candidate = surface(
+      baseline.nodes.map((item) => {
+        if (item.index === 2) return { ...item, isVisible: false };
+        if (item.index === 3) {
+          return { ...item, attributes: { id: 'abc654321', class: 'stable widget_ddeeff' } };
+        }
+        return item;
+      }),
+    );
+    const plain = compareStructuralSurfaces(baseline, candidate);
+    const hashed = compareStructuralSurfaces(baseline, candidate, redactedNodeKey, redactedNodeKey);
+    expect(hashed.matchedNodes).toBe(plain.matchedNodes);
+    expect(hashed.changes.map((item) => item.kind)).toEqual(plain.changes.map((item) => item.kind));
+    expect(hashed.changes).toHaveLength(1);
+    expect(JSON.stringify(hashed)).not.toContain('checkout');
+  });
+
   it('reports an introduced sibling overlap and ignores unchanged relations', () => {
     const baseline = surface([
       node(1, -1, 'row', { x: 0, y: 0, width: 300, height: 100 }),

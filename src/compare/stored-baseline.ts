@@ -3,12 +3,14 @@ import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { launchBrowser } from '../browser.js';
+import { launchBrowser, type BrowserRuntime } from '../browser.js';
 import { installStabilization } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
 import { buildStructuralFindings } from './findings.js';
+import { FONT_PROBE, fontEnvironmentDigest } from './font-environment.js';
 import { aggregateStructuralChangeRanges } from './ranges.js';
+import { redactedNodeKey, redactedNodeKeyForIndex } from './redacted-node-key.js';
 import {
   navigateAndCapture,
   type StructuralCompareReport,
@@ -19,6 +21,7 @@ import { compareStructuralSurfaces } from './structural-diff.js';
 
 export const DEFAULT_BASELINE_DIRECTORY = 'viewportable/baselines';
 const BASELINE_FILENAME = 'chromium.json';
+export const PROJECT_BASELINE_FILENAME = 'chromium.project.json';
 const positive = z.number().int().positive();
 const rect = z
   .object({
@@ -49,26 +52,127 @@ const surface = z
     nodes: z.array(node).min(1),
   })
   .strict();
-const baselineSchema = z
+const provenanceSchema = z
+  .object({
+    engine: z.literal('chromium'),
+    browserVersion: z.string().min(1),
+    os: z.string(),
+    arch: z.string(),
+    collector: z.literal('cdp-structural-v1'),
+    deviceScaleFactor: z.literal(1),
+    targetKey: z.string().regex(/^[a-f0-9]{64}$/),
+    readySelector: z.string().nullable(),
+    waitMs: z.number().int().nonnegative(),
+  })
+  .strict();
+const environmentSchema = z
+  .object({
+    nodeVersion: z.string().min(1),
+    locale: z.string().min(1),
+    timezone: z.string().min(1),
+    devicePixelRatio: z.literal(1),
+    stabilization: z.literal('fonts-ready-scroll-origin-v1'),
+    fontProbe: z.literal(FONT_PROBE),
+    fontMetricsDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+const provenanceV2Schema = provenanceSchema
+  .omit({ readySelector: true })
+  .extend({
+    readySelectorDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+    environment: environmentSchema,
+    stateDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+  })
+  .strict();
+const baselineV1Schema = z
   .object({
     schemaVersion: z.literal('viewportable.structural-baseline.v1'),
-    provenance: z
-      .object({
-        engine: z.literal('chromium'),
-        browserVersion: z.string().min(1),
-        os: z.string(),
-        arch: z.string(),
-        collector: z.literal('cdp-structural-v1'),
-        deviceScaleFactor: z.literal(1),
-        targetKey: z.string().regex(/^[a-f0-9]{64}$/),
-        readySelector: z.string().nullable(),
-        waitMs: z.number().int().nonnegative(),
-      })
-      .strict(),
+    provenance: provenanceSchema,
     surfaces: z.array(surface).min(1),
   })
   .strict();
+const baselineV2Schema = z
+  .object({
+    schemaVersion: z.literal('viewportable.structural-baseline.v2'),
+    provenance: provenanceV2Schema,
+    surfaces: z.array(surface).min(1),
+  })
+  .strict();
+const redactedNode = node.extend({
+  attributes: z.object({ 'aria-hidden': z.enum(['true', 'false']).optional() }).strict(),
+  semanticKey: z
+    .object({
+      key: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+      quality: z.enum(['explicit', 'structural']),
+    })
+    .strict(),
+});
+const redactedSurface = surface.extend({ nodes: z.array(redactedNode).min(1) });
+const baselineV3Schema = z
+  .object({
+    schemaVersion: z.literal('viewportable.structural-baseline.v3'),
+    provenance: provenanceV2Schema,
+    surfaces: z.array(redactedSurface).min(1),
+  })
+  .strict();
+const baselineSchema = z.discriminatedUnion('schemaVersion', [
+  baselineV1Schema,
+  baselineV2Schema,
+  baselineV3Schema,
+]);
 type Baseline = z.infer<typeof baselineSchema>;
+
+const projectBaselineSchema = z.discriminatedUnion('schemaVersion', [
+  z
+    .object({
+      schemaVersion: z.literal('viewportable.project-structural-baseline.v1'),
+      routes: z.array(baselineV1Schema).min(1),
+    })
+    .strict(),
+  z
+    .object({
+      schemaVersion: z.literal('viewportable.project-structural-baseline.v2'),
+      routes: z.array(baselineV2Schema).min(1),
+    })
+    .strict(),
+  z
+    .object({
+      schemaVersion: z.literal('viewportable.project-structural-baseline.v3'),
+      routes: z.array(baselineV3Schema).min(1),
+    })
+    .strict(),
+]);
+type ProjectBaseline = z.infer<typeof projectBaselineSchema>;
+
+export interface StoredProjectTarget {
+  route: string;
+  url: string;
+  key: string;
+}
+
+export function storedProjectTargets(baseUrl: string, routes: string[]): StoredProjectTarget[] {
+  targetKey(baseUrl);
+  if (routes.length === 0) throw new Error('Stored project baselines require explicit routes');
+  const origin = new URL(baseUrl).origin;
+  const keys = new Set<string>();
+  return routes.map((route) => {
+    if (!/^\/(?!\/)/.test(route) || route.includes('\\')) {
+      throw new Error('Stored project routes must be origin-relative paths');
+    }
+    const url = new URL(route, baseUrl);
+    if (url.origin !== origin) throw new Error('Stored project route escaped the base origin');
+    const key = targetKey(url.href);
+    if (keys.has(key)) throw new Error('Duplicate normalized stored project route');
+    keys.add(key);
+    return { route, url: url.href, key };
+  });
+}
 
 function targetKey(url: string): string {
   const target = new URL(url);
@@ -85,7 +189,7 @@ function provenance(
   url: string,
   version: string,
   options: StructuralCompareRunOptions,
-): Baseline['provenance'] {
+): z.infer<typeof provenanceSchema> {
   return {
     engine: 'chromium',
     browserVersion: version,
@@ -99,10 +203,57 @@ function provenance(
   };
 }
 
-function minimalSurface(capture: SurfaceSnapshot<LayoutNode>): Baseline['surfaces'][number] {
-  // Store only attributes and styles used by structural matching and comparison.
-  // IDs/classes/test identifiers may still be sensitive: review before committing.
-  return surface.parse({
+async function provenanceV2(
+  url: string,
+  runtime: BrowserRuntime,
+  options: StructuralCompareRunOptions,
+): Promise<z.infer<typeof provenanceV2Schema>> {
+  const { readySelector, ...common } = provenance(url, runtime.browser.version(), options);
+  // Read browser settings on the blank page before any candidate script can change them.
+  const browserEnvironment = await runtime.page.evaluate(() => ({
+    locale: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    devicePixelRatio: window.devicePixelRatio,
+  }));
+  return provenanceV2Schema.parse({
+    ...common,
+    readySelectorDigest:
+      readySelector === null ? null : createHash('sha256').update(readySelector).digest('hex'),
+    stateDigest:
+      options.baselineState === undefined
+        ? null
+        : createHash('sha256').update(options.baselineState).digest('hex'),
+    environment: {
+      ...browserEnvironment,
+      nodeVersion: process.version,
+      stabilization: 'fonts-ready-scroll-origin-v1',
+      fontProbe: FONT_PROBE,
+      fontMetricsDigest: await fontEnvironmentDigest(runtime.page),
+    },
+  });
+}
+
+export function differingProvenance(
+  expected: Record<string, unknown>,
+  actual: Record<string, unknown>,
+): string[] {
+  return Object.keys(expected).flatMap((key) => {
+    const left = expected[key];
+    const right = actual[key];
+    if (key === 'environment' && left && right) {
+      const leftEnvironment = left as Record<string, unknown>;
+      const rightEnvironment = right as Record<string, unknown>;
+      const fields = differingProvenance(leftEnvironment, rightEnvironment);
+      return fields.map((field) => key + '.' + field);
+    }
+    return left === right ? [] : [key];
+  });
+}
+
+function minimalSurface(capture: SurfaceSnapshot<LayoutNode>): z.infer<typeof redactedSurface> {
+  const nodesByIndex = new Map(capture.nodes.map((item) => [item.index, item]));
+  // Derive identity before discarding authored identifiers, preserving matcher semantics.
+  return redactedSurface.parse({
     platform: capture.platform,
     viewport: capture.viewport,
     capabilities: capture.capabilities,
@@ -121,11 +272,9 @@ function minimalSurface(capture: SurfaceSnapshot<LayoutNode>): Baseline['surface
         index,
         parentIndex,
         tagName,
-        attributes: Object.fromEntries(
-          Object.entries(attributes).filter(([key]) =>
-            ['id', 'class', 'data-testid', 'data-test', 'data-qa', 'aria-hidden'].includes(key),
-          ),
-        ),
+        semanticKey: redactedNodeKeyForIndex(index, nodesByIndex),
+        attributes:
+          attributes['aria-hidden']?.toLowerCase() === 'true' ? { 'aria-hidden': 'true' } : {},
         rect,
         styles: Object.fromEntries(
           Object.entries(styles).filter(([key]) => ['position', 'transform'].includes(key)),
@@ -204,8 +353,10 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
   checkRouteArtifacts(routes);
   for (const filename of [
     path.join(directory, BASELINE_FILENAME),
+    path.join(directory, PROJECT_BASELINE_FILENAME),
     path.join(out, 'results.json'),
     path.join(out, 'project-results.json'),
+    path.join(out, 'project-compare-results.json'),
     path.join(out, 'structural-diff.json'),
     path.join(out, 'agent-evidence.json'),
   ]) {
@@ -229,6 +380,11 @@ async function readBaseline(directory: string): Promise<Baseline> {
 }
 
 function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions): void {
+  if (baseline.schemaVersion === 'viewportable.structural-baseline.v1' && options.baselineState) {
+    throw new Error(
+      'V1 baseline does not attest application state; update on an approved revision',
+    );
+  }
   const widths = baseline.surfaces.map((capture) => capture.viewport.width);
   if (
     widths.length !== options.widths.length ||
@@ -258,34 +414,142 @@ function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions
   }
 }
 
+async function captureStoredBaseline(
+  url: string,
+  options: StructuralCompareRunOptions,
+): Promise<z.infer<typeof baselineV3Schema>> {
+  const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
+  try {
+    const captureProvenance = await provenanceV2(url, runtime, options);
+    await installStabilization(runtime.context);
+    const captures = await navigateAndCapture(runtime, url, options, true);
+    const baseline = baselineV3Schema.parse({
+      schemaVersion: 'viewportable.structural-baseline.v3',
+      provenance: captureProvenance,
+      surfaces: [...captures.values()].map(minimalSurface),
+    });
+    validateMatrix(baseline, options);
+    return baseline;
+  } finally {
+    await runtime.browser.close();
+  }
+}
+
+async function writeBaselineFile(
+  directory: string,
+  basename: string,
+  baseline: Baseline | ProjectBaseline,
+): Promise<string> {
+  await mkdir(directory, { recursive: true });
+  const filename = path.join(directory, basename);
+  const entry = existingEntry(filename);
+  if (entry && (!entry.isFile() || entry.nlink > 1)) {
+    throw new Error('Baseline must be an ordinary, unlinked file');
+  }
+  const temporary = path.join(directory, `.${basename}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, `${JSON.stringify(baseline, null, 2)}\n`, { flag: 'wx' });
+    await rename(temporary, filename);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  return filename;
+}
+
 export async function updateStoredBaseline(
   url: string,
   directory: string,
   options: StructuralCompareRunOptions,
 ): Promise<string> {
-  const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
-  try {
-    await installStabilization(runtime.context);
-    const captures = await navigateAndCapture(runtime, url, options, true);
-    const baseline = baselineSchema.parse({
-      schemaVersion: 'viewportable.structural-baseline.v1',
-      provenance: provenance(url, runtime.browser.version(), options),
-      surfaces: [...captures.values()].map(minimalSurface),
-    });
-    validateMatrix(baseline, options);
-    await mkdir(directory, { recursive: true });
-    const filename = path.join(directory, BASELINE_FILENAME);
-    const temporary = path.join(directory, `.${BASELINE_FILENAME}.${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, `${JSON.stringify(baseline, null, 2)}\n`, { flag: 'wx' });
-      await rename(temporary, filename);
-    } finally {
-      await rm(temporary, { force: true });
-    }
-    return filename;
-  } finally {
-    await runtime.browser.close();
+  const baseline = await captureStoredBaseline(url, options);
+  return writeBaselineFile(directory, BASELINE_FILENAME, baseline);
+}
+
+export async function updateProjectStoredBaseline(
+  baseUrl: string,
+  routes: string[],
+  directory: string,
+  options: StructuralCompareRunOptions,
+): Promise<string> {
+  const targets = storedProjectTargets(baseUrl, routes);
+  const captures: z.infer<typeof baselineV3Schema>[] = [];
+  for (const target of targets) {
+    captures.push(await captureStoredBaseline(target.url, options));
   }
+  // Publish once, after every route has been captured successfully.
+  const baseline = projectBaselineSchema.parse({
+    schemaVersion: 'viewportable.project-structural-baseline.v3',
+    routes: captures.sort((a, b) => a.provenance.targetKey.localeCompare(b.provenance.targetKey)),
+  });
+  return writeBaselineFile(directory, PROJECT_BASELINE_FILENAME, baseline);
+}
+
+export function validateProjectStoredBaseline(
+  input: unknown,
+  targets: StoredProjectTarget[],
+  options: StructuralCompareRunOptions,
+): Map<string, Baseline> {
+  const baseline = projectBaselineSchema.parse(input);
+  const byKey = new Map(baseline.routes.map((item) => [item.provenance.targetKey, item]));
+  if (
+    byKey.size !== baseline.routes.length ||
+    byKey.size !== targets.length ||
+    targets.some((target) => !byKey.has(target.key))
+  ) {
+    throw new Error('Stored project baseline route set differs; update on an approved revision');
+  }
+  for (const item of byKey.values()) validateMatrix(item, options);
+  return byKey;
+}
+
+export async function runProjectStoredCompare(
+  directory: string,
+  baseUrl: string,
+  routes: string[],
+  options: StructuralCompareRunOptions,
+): Promise<
+  Array<{
+    route: string;
+    url: string;
+    report: StructuralCompareReport | null;
+    error: string | null;
+  }>
+> {
+  const targets = storedProjectTargets(baseUrl, routes);
+  const filename = path.join(directory, PROJECT_BASELINE_FILENAME);
+  const entry = existingEntry(filename);
+  if (!entry?.isFile() || entry.nlink > 1) {
+    throw new Error(
+      'Missing or unsafe project baseline; run viewportable baseline update on an approved revision',
+    );
+  }
+  const baselines = validateProjectStoredBaseline(
+    JSON.parse(await readFile(filename, 'utf8')),
+    targets,
+    options,
+  );
+  const results: Array<{
+    route: string;
+    url: string;
+    report: StructuralCompareReport | null;
+    error: string | null;
+  }> = [];
+  for (const target of targets) {
+    const baseline = baselines.get(target.key);
+    if (!baseline) throw new Error('Missing validated project baseline route');
+    try {
+      const report = await compareStoredBaseline(baseline, filename, target.url, options);
+      results.push({ route: target.route, url: target.url, report, error: null });
+    } catch (error) {
+      results.push({
+        route: target.route,
+        url: target.url,
+        report: null,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return results;
 }
 
 export async function runStoredCompare(
@@ -293,19 +557,33 @@ export async function runStoredCompare(
   candidateUrl: string,
   options: StructuralCompareRunOptions,
 ): Promise<StructuralCompareReport> {
-  const startedAt = Date.now();
   const baseline = await readBaseline(directory);
+  return compareStoredBaseline(
+    baseline,
+    path.join(directory, BASELINE_FILENAME),
+    candidateUrl,
+    options,
+  );
+}
+
+async function compareStoredBaseline(
+  baseline: Baseline,
+  filename: string,
+  candidateUrl: string,
+  options: StructuralCompareRunOptions,
+): Promise<StructuralCompareReport> {
+  const startedAt = Date.now();
   validateMatrix(baseline, options);
   if (baseline.provenance.targetKey !== targetKey(candidateUrl)) {
     throw new Error('Stored baseline target route differs from candidate route');
   }
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
-    const actual = provenance(candidateUrl, runtime.browser.version(), options);
-    const differences = Object.keys(actual).filter(
-      (key) =>
-        actual[key as keyof typeof actual] !== baseline.provenance[key as keyof typeof actual],
-    );
+    const actual =
+      baseline.schemaVersion === 'viewportable.structural-baseline.v1'
+        ? provenance(candidateUrl, runtime.browser.version(), options)
+        : await provenanceV2(candidateUrl, runtime, options);
+    const differences = differingProvenance(baseline.provenance, actual);
     if (differences.length > 0) {
       throw new Error(
         `Stored baseline provenance differs (${differences.join(', ')}); capture and compare in a matching environment`,
@@ -313,9 +591,23 @@ export async function runStoredCompare(
     }
     await installStabilization(runtime.context);
     const candidateCaptures = await navigateAndCapture(runtime, candidateUrl, options, true);
+    const redacted = baseline.schemaVersion === 'viewportable.structural-baseline.v3';
     const viewports = baseline.surfaces.map((stored) => {
       const candidate = candidateCaptures.get(stored.viewport.width);
       if (!candidate) throw new Error('Missing candidate capture');
+      if (baseline.schemaVersion === 'viewportable.structural-baseline.v3') {
+        const keys = new Map(
+          baseline.surfaces
+            .find((item) => item.viewport.width === stored.viewport.width)
+            ?.nodes.map((item) => [item.index, item.semanticKey]),
+        );
+        return compareStructuralSurfaces(
+          stored,
+          candidate,
+          (item) => keys.get(item.index) ?? null,
+          redactedNodeKey,
+        );
+      }
       return compareStructuralSurfaces(stored, candidate);
     });
     const ranges = aggregateStructuralChangeRanges(viewports);
@@ -327,6 +619,7 @@ export async function runStoredCompare(
       findings,
       height: options.height,
       waitMs: options.waitMs,
+      ...(redacted ? { resolveKey: redactedNodeKey } : {}),
     });
     const introducedChanges = viewports.reduce(
       (sum, viewport) =>
@@ -338,7 +631,6 @@ export async function runStoredCompare(
         sum + viewport.changes.filter((change) => change.direction === 'resolved').length,
       0,
     );
-    const filename = path.join(directory, BASELINE_FILENAME);
     return {
       version: 1,
       baselineUrl: filename,

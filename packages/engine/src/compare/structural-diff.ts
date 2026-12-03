@@ -15,6 +15,7 @@ import {
   type CrossVersionNodeIndexEntry,
   type CrossVersionNodeMatch,
   type CrossVersionNodeMatchResult,
+  type NodeKeyResolver,
 } from './node-match.js';
 
 export type StructuralChangeDirection = 'introduced' | 'resolved';
@@ -339,6 +340,8 @@ function structuralChangeSortKey(change: StructuralChange): string {
 export function compareStructuralSurfaces(
   baseline: SurfaceSnapshot<LayoutNode>,
   candidate: SurfaceSnapshot<LayoutNode>,
+  baselineKey?: NodeKeyResolver,
+  candidateKey?: NodeKeyResolver,
 ): StructuralDiff {
   if (baseline.platform !== candidate.platform) {
     throw new Error(
@@ -357,7 +360,12 @@ export function compareStructuralSurfaces(
     );
   }
 
-  const matched = matchCrossVersionNodes(baseline.nodes, candidate.nodes);
+  const matched = matchCrossVersionNodes(
+    baseline.nodes,
+    candidate.nodes,
+    baselineKey,
+    candidateKey,
+  );
   const viewport = {
     width: candidate.viewport.width,
     height: candidate.viewport.height,

@@ -21,6 +21,7 @@ export interface StructuralCompareRunOptions {
   timeoutMs: number;
   boundary: boolean;
   readySelector?: string;
+  baselineState?: string;
 }
 
 export interface StructuralCompareReport {
@@ -73,15 +74,25 @@ export async function navigateAndCapture(
     });
   }
 
+  const assertState = async () => {
+    if (!requireComplete || options.baselineState === undefined) return;
+    const observed = await runtime.page.locator('html').getAttribute('data-viewportable-state');
+    if (observed !== options.baselineState) {
+      throw new Error('Stored baseline application state marker missing or incompatible');
+    }
+  };
   const captures = new Map<number, SurfaceSnapshot<LayoutNode>>();
 
   for (const width of options.widths) {
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
     assertRequestedPage();
+    await assertState();
     const capture = await captureBrowserSurface(runtime.cdp, {
       width,
       height: options.height,
     });
+    await assertState();
+    assertRequestedPage();
     if (requireComplete && capture.nodes.length === 0) {
       throw new Error(`Empty structural capture for viewport ${width}px`);
     }

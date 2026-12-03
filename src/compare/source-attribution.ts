@@ -6,7 +6,7 @@ import { buildStableSelector, makePageUniquenessCheck } from '../selector.js';
 import { stabilizeViewport } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { CssSourceReference, LayoutNode } from '../types.js';
-import { uniqueNodeByCrossVersionKey } from './node-match.js';
+import { uniqueNodeByCrossVersionKey, type NodeKeyResolver } from './node-match.js';
 import type { StructuralFinding } from './findings.js';
 
 function parsePixelValue(value: string | undefined): number | null {
@@ -46,6 +46,7 @@ export async function attributeStructuralFindingSources({
   findings,
   height,
   waitMs,
+  resolveKey,
 }: {
   page: Page;
   cdp: CDPSession;
@@ -53,6 +54,7 @@ export async function attributeStructuralFindingSources({
   findings: StructuralFinding[];
   height: number;
   waitMs: number;
+  resolveKey?: NodeKeyResolver;
 }): Promise<void> {
   const isUnique = makePageUniquenessCheck((selector) =>
     page.evaluate((value) => document.querySelectorAll(value).length, selector),
@@ -69,8 +71,8 @@ export async function attributeStructuralFindingSources({
     const capture = candidateCaptures.get(width);
     if (!capture) continue;
 
-    const node = uniqueNodeByCrossVersionKey(capture.nodes, finding.subject.key);
-    const parent = uniqueNodeByCrossVersionKey(capture.nodes, parentKey);
+    const node = uniqueNodeByCrossVersionKey(capture.nodes, finding.subject.key, resolveKey);
+    const parent = uniqueNodeByCrossVersionKey(capture.nodes, parentKey, resolveKey);
     if (!node || !parent) continue;
 
     const constraint = protrusionConstraint(node, parent);
