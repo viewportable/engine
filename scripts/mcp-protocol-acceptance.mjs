@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 
 const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const missingBrowser = process.argv.includes('--missing-browser');
@@ -139,12 +140,12 @@ try {
     });
   });
   if (!missingBrowser) {
-    const scan = spawnSync(process.execPath, [cli, 'scan', url, '--widths', '390', '--json'], {
-      env,
-      encoding: 'utf8',
-      timeout: 30_000,
-    });
-    assert.equal(scan.status, 0, scan.stderr);
+    // Keep the in-process HTTP fixture responsive while the CLI navigates.
+    const scan = await promisify(execFile)(
+      process.execPath,
+      [cli, 'scan', url, '--widths', '390', '--height', '900', '--wait', '0', '--no-boundary', '--json'],
+      { env, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+    );
     assert.ok(JSON.parse(scan.stdout).summary);
   }
   process.stdout.write(
