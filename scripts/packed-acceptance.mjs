@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { verifyBrowserFailures } from './packed-browser-failures.mjs';
 
 const root = resolve('.');
 const temporary = await mkdtemp(join(tmpdir(), 'viewportable-packed-'));
@@ -153,6 +154,8 @@ try {
   process.stdout.write(
     'Packed doctor: empty cache, no hidden downloads, explicit remediation OK\n',
   );
+
+  await verifyBrowserFailures(executable, cliProject, emptyCacheEnv, browserCache);
 
   for (const script of [
     'mcp-stdio-smoke.mjs',
