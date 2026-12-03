@@ -77,10 +77,15 @@ try {
   assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v3');
   assert.match(captured.provenance.stateDigest, /^[a-f0-9]{64}$/);
   assert.doesNotMatch(approved, /synthetic-state|private-class-marker|private-test-marker/);
-  assert.ok(captured.surfaces.every((surface) => surface.nodes.every((node) =>
-    /^sha256:[a-f0-9]{64}$/.test(node.semanticKey.key) &&
-    Object.keys(node.attributes).every((key) => key === 'aria-hidden')
-  )));
+  assert.ok(
+    captured.surfaces.every((surface) =>
+      surface.nodes.every(
+        (node) =>
+          /^sha256:[a-f0-9]{64}$/.test(node.semanticKey.key) &&
+          Object.keys(node.attributes).every((key) => key === 'aria-hidden'),
+      ),
+    ),
+  );
   assert.match(captured.provenance.readySelectorDigest, /^[a-f0-9]{64}$/);
   assert.equal(captured.provenance.environment.devicePixelRatio, 1);
   assert.ok(captured.provenance.environment.locale);

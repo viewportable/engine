@@ -43,9 +43,15 @@ describe('compareStructuralSurfaces', () => {
     const baseline = surface([
       node(1, -1, 'root', { x: 0, y: 0, width: 200, height: 80 }),
       node(2, 1, 'checkout', { x: 0, y: 0, width: 100, height: 40 }),
-      node(3, 1, 'abc123456', { x: 100, y: 0, width: 50, height: 40 }, {
-        attributes: { id: 'abc123456', class: 'stable widget_aabbcc' },
-      }),
+      node(
+        3,
+        1,
+        'abc123456',
+        { x: 100, y: 0, width: 50, height: 40 },
+        {
+          attributes: { id: 'abc123456', class: 'stable widget_aabbcc' },
+        },
+      ),
     ]);
     const candidate = surface(
       baseline.nodes.map((item) => {

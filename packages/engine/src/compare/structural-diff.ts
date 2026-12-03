@@ -360,7 +360,12 @@ export function compareStructuralSurfaces(
     );
   }
 
-  const matched = matchCrossVersionNodes(baseline.nodes, candidate.nodes, baselineKey, candidateKey);
+  const matched = matchCrossVersionNodes(
+    baseline.nodes,
+    candidate.nodes,
+    baselineKey,
+    candidateKey,
+  );
   const viewport = {
     width: candidate.viewport.width,
     height: candidate.viewport.height,
