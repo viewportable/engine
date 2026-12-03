@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createMcpDiagnostics } from './mcp-diagnostics.js';
 import { AgentEvidenceV5Schema, type AgentEvidenceV5 } from './contracts/agent-evidence-v5.js';
 import { buildCanonicalAgentEvidenceV5 } from './contracts/build-agent-evidence-v5.js';
 import {
@@ -100,14 +101,17 @@ export async function runEngineForMcp({
     stdio: ['ignore', 'ignore', 'pipe'],
   });
 
-  let stderr = '';
+  const diagnostics = createMcpDiagnostics();
   child.stderr?.setEncoding('utf8');
-  child.stderr?.on('data', (chunk) => {
-    stderr += chunk;
+  child.stderr?.on('data', (chunk: string) => {
+    diagnostics.append(chunk);
   });
 
-  const exitCode = await new Promise<number>((resolveExit, reject) => {
-    child.once('error', reject);
+  const exitCode = await new Promise<number>((resolveExit) => {
+    child.once('error', (error) => {
+      diagnostics.append(`Cannot start scanner: ${error.message}`);
+      resolveExit(2);
+    });
     child.once('close', (code) => resolveExit(code ?? 2));
   });
 
@@ -141,7 +145,7 @@ export async function runEngineForMcp({
     outcome: outcome(exitCode),
     reportPath,
     report,
-    stderr: stderr.trim(),
+    stderr: diagnostics.text(),
     agentEvidence,
   };
 }

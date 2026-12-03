@@ -171,6 +171,10 @@ to:
 
 The PR body keeps links to both the red and green workflow/check evidence so the failing phase remains inspectable after the managed comment updates in place.
 
+## MCP transport
+
+MCP stdout is reserved for JSON-RPC frames. Console diagnostics are redirected to stderr, and scanner subprocess stdout remains isolated. Captured scanner stderr is limited to 16,384 characters plus a truncation marker. Setup failures preserve exit code 2 and canonical evidence. The packed acceptance suite checks raw stdout throughout actual tool calls.
+
 ## Browser readiness
 
 `viewportable doctor` checks Chromium readiness without downloading a browser. Use `viewportable doctor --json` for automation (exit 0 ready, exit 2 unavailable).
