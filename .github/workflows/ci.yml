@@ -467,6 +467,163 @@ jobs:
             kill "$(cat /tmp/viewportable-stored-candidate.pid)" 2>/dev/null || true
           fi
 
+      - name: Prepare multi-route stored Action fixture
+        run: |
+          mkdir -p .viewportable/action-project-fixture
+          node scripts/stored-action-fixture.mjs 4176 > /tmp/viewportable-project-reference.log 2>&1 &
+          reference=$!
+          trap 'kill "$reference" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4176/ >/dev/null; then break; fi
+            sleep 0.2
+          done
+          echo '{"configVersion":1,"url":"http://127.0.0.1:4176/","routes":["/","/settings"],"widths":[390,768],"height":900,"wait":0,"baseline":{"directory":"viewportable/project-test-baselines"}}' > .viewportable/action-project-fixture/config.json
+          # Synthetic acceptance fixture, not a production baseline refresh.
+          node dist/cli.mjs baseline update --config .viewportable/action-project-fixture/config.json --json
+          sha256sum viewportable/project-test-baselines/chromium.project.json > .viewportable/action-project-fixture/baseline.sha256
+          kill "$reference"
+          wait "$reference" || true
+          trap - EXIT
+          touch .viewportable/action-project-fixture/broken
+          node scripts/stored-action-fixture.mjs 4177 .viewportable/action-project-fixture/broken .viewportable/action-project-fixture/unavailable > /tmp/viewportable-project-candidate.log 2>&1 &
+          echo $! > /tmp/viewportable-project-candidate.pid
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4177/ >/dev/null; then break; fi
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:4177/ >/dev/null
+          if curl -fsS --max-time 1 http://127.0.0.1:4176/; then exit 1; fi
+          sed -i 's/4176/4177/' .viewportable/action-project-fixture/config.json
+
+      - name: GitHub Action project baseline regression
+        id: project-red
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-project-fixture/config.json
+          out: .viewportable/action-project-compare
+          artifact-name: viewportable-action-project-red
+          install-browser: 'false'
+
+      - name: Verify project regression
+        env:
+          CODE: ${{ steps.project-red.outputs.exit_code }}
+          OUTCOME: ${{ steps.project-red.outcome }}
+          REPORT: ${{ steps.project-red.outputs.result_path }}
+          ARTIFACT: ${{ steps.project-red.outputs.artifact_url }}
+        run: |
+          test "$CODE" = 1
+          test "$OUTCOME" = failure
+          test -n "$ARTIFACT"
+          test "$REPORT" = .viewportable/action-project-compare/project-compare-results.json
+          sha256sum -c .viewportable/action-project-fixture/baseline.sha256
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.REPORT));
+          assert.equal(report.summary.routesChecked, 2);
+          assert.equal(report.summary.findingRoutes, 1);
+          assert.equal(report.summary.viewportsChecked, 4);
+          const evidence = JSON.parse(readFileSync('.viewportable/action-project-compare/agent-evidence.json'));
+          assert.equal(evidence.schemaVersion, 'viewportable.project-compare-evidence.v1');
+          assert.equal(evidence.exitCode, 1);
+          assert.ok(evidence.routes.flatMap(r => r.evidence.findings).every(f => f.exactRange === null));
+          NODE
+          touch .viewportable/action-project-fixture/unavailable
+
+      - name: GitHub Action partial project failure
+        id: project-partial
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-project-fixture/config.json
+          out: .viewportable/action-project-compare
+          artifact-name: viewportable-action-project-partial
+          install-browser: 'false'
+
+      - name: Verify partial project evidence retained
+        env:
+          CODE: ${{ steps.project-partial.outputs.exit_code }}
+          OUTCOME: ${{ steps.project-partial.outcome }}
+          REPORT: ${{ steps.project-partial.outputs.result_path }}
+          ARTIFACT: ${{ steps.project-partial.outputs.artifact_url }}
+        run: |
+          test "$CODE" = 2
+          test "$OUTCOME" = failure
+          test -n "$ARTIFACT"
+          sha256sum -c .viewportable/action-project-fixture/baseline.sha256
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, existsSync, readdirSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.REPORT));
+          assert.equal(report.summary.routesChecked, 1);
+          assert.equal(report.summary.infraFailureRoutes, 1);
+          assert.equal(report.summary.findingRoutes, 1);
+          assert.equal(report.routes[1].reportPath, null);
+          assert.equal(existsSync(report.routesDirectory + '/002/structural-diff.json'), false);
+          assert.equal(readdirSync(report.routesDirectory).length, 2);
+          NODE
+          rm .viewportable/action-project-fixture/{broken,unavailable}
+
+      - name: GitHub Action project repaired
+        id: project-green
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-project-fixture/config.json
+          out: .viewportable/action-project-compare
+          artifact-name: viewportable-action-project-green
+          install-browser: 'false'
+
+      - name: Verify complete clean project
+        env:
+          CODE: ${{ steps.project-green.outputs.exit_code }}
+          REPORT: ${{ steps.project-green.outputs.result_path }}
+        run: |
+          test "$CODE" = 0
+          sha256sum -c .viewportable/action-project-fixture/baseline.sha256
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.env.REPORT));
+          assert.equal(report.summary.cleanRoutes, 2);
+          assert.equal(report.summary.findingCount, 0);
+          NODE
+          sed -i 's/\["\/","\/settings"\]/["\/"]/' .viewportable/action-project-fixture/config.json
+
+      - name: GitHub Action incompatible project route set
+        id: project-mismatch
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-project-fixture/config.json
+          out: .viewportable/action-project-compare
+          artifact-name: viewportable-action-project-mismatch
+          install-browser: 'false'
+
+      - name: Verify no stale project evidence published
+        env:
+          CODE: ${{ steps.project-mismatch.outputs.exit_code }}
+          REPORT: ${{ steps.project-mismatch.outputs.result_path }}
+          EVIDENCE: ${{ steps.project-mismatch.outputs.agent_evidence_path }}
+          ARTIFACT: ${{ steps.project-mismatch.outputs.artifact_url }}
+        run: |
+          test "$CODE" = 2
+          test -z "$REPORT"
+          test -z "$EVIDENCE"
+          test -z "$ARTIFACT"
+          sha256sum -c .viewportable/action-project-fixture/baseline.sha256
+
+      - name: Stop project candidate fixture
+        if: ${{ always() }}
+        run: |
+          if [[ -f /tmp/viewportable-project-candidate.pid ]]; then
+            kill "$(cat /tmp/viewportable-project-candidate.pid)" 2>/dev/null || true
+          fi
+
       - name: Stop GitHub Action fixture server
         if: ${{ always() }}
         run: |
