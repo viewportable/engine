@@ -138,7 +138,12 @@ try {
   process.stdout.write(run(process.execPath, [smokeScript, executable], cliProject, emptyCacheEnv));
   const protocolScript = join(root, 'scripts/mcp-protocol-acceptance.mjs');
   process.stdout.write(
-    run(process.execPath, [protocolScript, executable, '--missing-browser'], cliProject, emptyCacheEnv),
+    run(
+      process.execPath,
+      [protocolScript, executable, '--missing-browser'],
+      cliProject,
+      emptyCacheEnv,
+    ),
   );
   assert.equal(existsSync(browserCache), false, 'Readiness checks must not install browsers');
 

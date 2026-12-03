@@ -15,7 +15,7 @@ function frame(line) {
   assert.ok(
     typeof message.method === 'string' ||
       (Object.hasOwn(message, 'id') &&
-        (Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error'))),
+        Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error')),
     'Invalid JSON-RPC frame',
   );
   return message;
@@ -101,7 +101,10 @@ try {
           assert.ok(message.result.protocolVersion);
           send({ method: 'notifications/initialized' });
         } else if (step === 1) {
-          assert.deepEqual(message.result.tools.map((tool) => tool.name).sort(), ['compare', 'scan']);
+          assert.deepEqual(message.result.tools.map((tool) => tool.name).sort(), [
+            'compare',
+            'scan',
+          ]);
         } else {
           const expected = calls[step - 2].exitCode;
           const result = message.result.structuredContent;
@@ -145,7 +148,9 @@ try {
     assert.ok(JSON.parse(scan.stdout).summary);
   }
   process.stdout.write(
-    'Packed raw MCP protocol acceptance: ' + (missingBrowser ? 'setup failures' : 'clean and findings') + ' PASS\n',
+    'Packed raw MCP protocol acceptance: ' +
+      (missingBrowser ? 'setup failures' : 'clean and findings') +
+      ' PASS\n',
   );
 } finally {
   lines.close();
