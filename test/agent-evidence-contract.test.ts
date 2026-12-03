@@ -12,7 +12,7 @@ function compareRun(): EngineMcpRun {
     mode: 'compare',
     exitCode: 1,
     outcome: 'findings',
-    reportPath: '.slice/compare/structural-diff.json',
+    reportPath: '.viewportable/compare/structural-diff.json',
     stderr: '',
     report: {
       summary: {
@@ -194,7 +194,7 @@ describe('Viewportable Canonical Agent Evidence Contract V1', () => {
         }),
       ],
       evidence: {
-        reportPath: '.slice/compare/structural-diff.json',
+        reportPath: '.viewportable/compare/structural-diff.json',
         format: 'structural-diff.v1',
       },
       error: null,
@@ -206,7 +206,7 @@ describe('Viewportable Canonical Agent Evidence Contract V1', () => {
       mode: 'scan',
       exitCode: 1,
       outcome: 'findings',
-      reportPath: '.slice/scan/results.json',
+      reportPath: '.viewportable/scan/results.json',
       stderr: '',
       report: {
         summary: {
@@ -296,7 +296,7 @@ describe('Viewportable Canonical Agent Evidence Contract V1', () => {
       mode: 'compare',
       exitCode: 2,
       outcome: 'infra_failure',
-      reportPath: '.slice/compare/structural-diff.json',
+      reportPath: '.viewportable/compare/structural-diff.json',
       report: null,
       stderr: 'candidate did not become ready',
     });
@@ -315,7 +315,7 @@ describe('Viewportable Canonical Agent Evidence Contract V1', () => {
       },
       findings: [],
       evidence: {
-        reportPath: '.slice/compare/structural-diff.json',
+        reportPath: '.viewportable/compare/structural-diff.json',
         format: 'structural-diff.v1',
       },
       error: 'candidate did not become ready',

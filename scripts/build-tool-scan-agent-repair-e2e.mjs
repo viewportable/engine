@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtureRoot = path.join(root, 'test/fixtures/build-tool-source-map');
-const retainedRoot = path.join(root, '.slice/build-tool-scan-agent-repair');
+const retainedRoot = path.join(root, '.viewportable/build-tool-scan-agent-repair');
 const evidenceRoot = path.join(retainedRoot, 'evidence');
 const acceptancePath = path.join(retainedRoot, 'acceptance.json');
 const tempRoot = await mkdtemp(path.join(tmpdir(), 'viewportable-scan-agent-repair-'));
@@ -200,7 +200,7 @@ try {
   async function scan(phase) {
     const call = await client.callTool(
       {
-        name: 'viewportable_scan',
+        name: 'scan',
         arguments: {
           url: `${fixtureServer.baseUrl}/scan.html`,
           widths: [320, 375, 430, 520],

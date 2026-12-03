@@ -26,9 +26,9 @@ async function checked(label, command, args, env = process.env) {
 
 const { stdout: status } = await execFileAsync('git', ['status', '--porcelain']);
 
-if (status.trim() && process.env.SLICE_PREFLIGHT_ALLOW_DIRTY !== '1') {
+if (status.trim() && process.env.VIEWPORTABLE_PREFLIGHT_ALLOW_DIRTY !== '1') {
   throw new Error(
-    'Viewportable Engine working tree is dirty. Commit/stash changes or set SLICE_PREFLIGHT_ALLOW_DIRTY=1 deliberately.',
+    'Viewportable Engine working tree is dirty. Commit/stash changes or set VIEWPORTABLE_PREFLIGHT_ALLOW_DIRTY=1 deliberately.',
   );
 }
 
@@ -40,7 +40,7 @@ process.stdout.write(
 
 await checked('Fast deterministic gates', 'npm', ['run', 'check:fast']);
 
-if (process.env.SLICE_PREFLIGHT_SKIP_BROWSER_INSTALL !== '1') {
+if (process.env.VIEWPORTABLE_PREFLIGHT_SKIP_BROWSER_INSTALL !== '1') {
   await checked('Ensure Playwright Chromium', 'npx', ['playwright', 'install', 'chromium']);
 }
 

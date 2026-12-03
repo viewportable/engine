@@ -22,8 +22,8 @@
 - [x] AGPL-3.0-only license metadata.
 - [x] Full LICENSE.
 - [x] Changelog.
-- [x] Final npm package identity: `@viewportable/slice`.
-- [x] CLI executable identity remains `slice`.
+- [x] Final npm package identity: `viewportable`.
+- [x] CLI executable identity is `viewportable`.
 - [x] Accidental publication blocked with `"private": true`.
 - [x] Package tarball can be built with `npm pack` while publication remains blocked.
 - [ ] Confirm npm `@viewportable` scope permissions before any future npm publication.

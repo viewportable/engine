@@ -91,7 +91,7 @@ if (isDirectRun) {
   const { baseUrl } = await startDemoServer(port);
 
   process.stdout.write(
-    '\nSlice demo site\n\n' +
+    '\nViewportable demo site\n\n' +
       '  Landing  ' +
       baseUrl +
       '/\n' +

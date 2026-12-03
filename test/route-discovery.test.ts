@@ -163,7 +163,7 @@ describe('static route discovery', () => {
         sources: [
           {
             kind: 'config',
-            source: 'slice.config.json#routes',
+            source: 'viewportable.config.json#routes',
             discoveredRoutes: 1,
           },
           {

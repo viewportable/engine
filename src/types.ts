@@ -255,7 +255,7 @@ export interface WrappingRootCause {
 
 export type RootCause = HorizontalOverflowRootCause | WrappingRootCause;
 
-export interface SliceResults {
+export interface EngineResults {
   version: 1;
   url: string;
   timestamp: string;

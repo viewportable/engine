@@ -224,11 +224,11 @@ async function readJsonOrNull(path) {
 
 async function main() {
   const reportPath = process.argv[2];
-  const agentEvidencePath = process.argv[3] || process.env.SLICE_AGENT_EVIDENCE_PATH;
+  const agentEvidencePath = process.argv[3] || process.env.VIEWPORTABLE_AGENT_EVIDENCE_PATH;
   const eventPath = process.env.GITHUB_EVENT_PATH;
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
-  const exitCode = process.env.SLICE_EXIT_CODE ?? '2';
+  const exitCode = process.env.VIEWPORTABLE_EXIT_CODE ?? '2';
 
   if (!eventPath) throw new Error('GITHUB_EVENT_PATH is required');
   if (!repository) throw new Error('GITHUB_REPOSITORY is required');
@@ -252,7 +252,7 @@ async function main() {
     process.env.GITHUB_SERVER_URL && repository && process.env.GITHUB_RUN_ID
       ? `${process.env.GITHUB_SERVER_URL}/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`
       : null;
-  const detailsUrl = process.env.SLICE_ARTIFACT_URL?.trim() || fallbackDetailsUrl;
+  const detailsUrl = process.env.VIEWPORTABLE_ARTIFACT_URL?.trim() || fallbackDetailsUrl;
 
   const result = await upsertCheckRun({
     repository,
@@ -262,7 +262,7 @@ async function main() {
     report,
     agentEvidence,
     detailsUrl,
-    repositoryRoot: process.env.SLICE_SOURCE_ROOT?.trim() || process.env.GITHUB_WORKSPACE,
+    repositoryRoot: process.env.VIEWPORTABLE_SOURCE_ROOT?.trim() || process.env.GITHUB_WORKSPACE,
     token,
     apiUrl: process.env.GITHUB_API_URL,
   });

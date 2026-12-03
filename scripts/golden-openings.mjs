@@ -11,7 +11,7 @@ const fixedBaselineRef =
 const widths =
   process.env.OPENINGS_GOLDEN_WIDTHS ?? '320,375,390,430,767,768,819,820,1024,1280,1440';
 const harnessPort = process.env.OPENINGS_GOLDEN_PORT ?? '4179';
-const goldenRoot = path.join(root, '.slice', 'golden', 'openings');
+const goldenRoot = path.join(root, '.viewportable', 'golden', 'openings');
 
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -194,6 +194,8 @@ async function ensureCommit(repo, ref) {
   });
 }
 
+// The pinned external Openings harness uses historical environment names and output paths.
+// Retain that interface to replay the original benchmark without rewriting its history.
 async function runOpeningsTrial(openingsRepo, outDir) {
   return run('npm', ['run', 'test:slice'], {
     cwd: openingsRepo,
@@ -239,7 +241,7 @@ await ensureCommit(openingsRepo, brokenRef);
 await mkdir(goldenRoot, { recursive: true });
 
 process.stdout.write(
-  `\nSlice Golden Acceptance · Openings\n\n` +
+  `\nViewportable Golden Acceptance · Openings\n\n` +
     `  Engine:          ${root}\n` +
     `  Openings:        ${openingsRepo}\n` +
     `  Broken ref:      ${brokenRef}\n` +
@@ -254,7 +256,7 @@ await runChecked('npm', ['run', 'build', '--silent'], {
   env: process.env,
 });
 
-const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'slice-openings-golden-'));
+const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'viewportable-openings-golden-'));
 const brokenWorktree = path.join(tempRoot, 'broken');
 let worktreeAdded = false;
 
@@ -333,7 +335,7 @@ try {
 
   const summary = {
     version: 1,
-    slicePackage: '@viewportable/slice',
+    enginePackage: 'viewportable',
     openings: {
       repository: 'sergii/openings',
       brokenRef,
@@ -352,7 +354,7 @@ try {
         lastBadWidth: 819,
       },
       boundaries: brokenGolden.boundaries,
-      report: '.slice/golden/openings/broken/results.json',
+      report: '.viewportable/golden/openings/broken/results.json',
     },
     fixed: {
       expectedExitCode: 0,
@@ -360,8 +362,8 @@ try {
       consecutiveRunsDeterministic: true,
       ignoredForComparison: ['timestamp', 'summary.durationMs'],
       reports: [
-        '.slice/golden/openings/fixed-1/results.json',
-        '.slice/golden/openings/fixed-2/results.json',
+        '.viewportable/golden/openings/fixed-1/results.json',
+        '.viewportable/golden/openings/fixed-2/results.json',
       ],
     },
   };
@@ -377,7 +379,7 @@ try {
       '  broken: real historical 768-819px occlusion reproduced with exact boundaries\n' +
       '  fixed: current Openings clean across the golden width matrix\n' +
       '  deterministic: fixed reports identical except timestamp and durationMs\n' +
-      '  summary: .slice/golden/openings/summary.json\n\n',
+      '  summary: .viewportable/golden/openings/summary.json\n\n',
   );
 } finally {
   if (worktreeAdded) {

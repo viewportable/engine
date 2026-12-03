@@ -2,12 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadSliceConfig } from '../src/config.js';
+import { loadViewportableConfig } from '../src/config.js';
 
 describe('project routes config', () => {
   it('accepts a deterministic explicit origin-relative route set', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'viewportable-routes-config-'));
-    const configPath = path.join(root, 'slice.config.json');
+    const configPath = path.join(root, 'viewportable.config.json');
 
     try {
       await writeFile(
@@ -17,7 +17,7 @@ describe('project routes config', () => {
         }),
       );
 
-      const loaded = await loadSliceConfig(configPath);
+      const loaded = await loadViewportableConfig(configPath);
       expect(loaded.config.routes).toEqual(['/', '/dashboard', '/settings?tab=profile']);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -30,13 +30,13 @@ describe('project routes config', () => {
     try {
       const duplicatePath = path.join(root, 'duplicate.json');
       await writeFile(duplicatePath, JSON.stringify({ routes: ['/dashboard', '/dashboard'] }));
-      await expect(loadSliceConfig(duplicatePath)).rejects.toThrow(
+      await expect(loadViewportableConfig(duplicatePath)).rejects.toThrow(
         'routes must not contain duplicates',
       );
 
       const crossOriginPath = path.join(root, 'cross-origin.json');
       await writeFile(crossOriginPath, JSON.stringify({ routes: ['//example.com/escape'] }));
-      await expect(loadSliceConfig(crossOriginPath)).rejects.toThrow(
+      await expect(loadViewportableConfig(crossOriginPath)).rejects.toThrow(
         'route must be an origin-relative path beginning with one /',
       );
     } finally {
@@ -66,7 +66,7 @@ describe('project routes config', () => {
         }),
       );
 
-      const valid = await loadSliceConfig(validPath);
+      const valid = await loadViewportableConfig(validPath);
       expect(valid.config.routeImpact).toEqual([
         {
           paths: ['src/dashboard/', 'src/components/Nav.tsx'],
@@ -85,7 +85,7 @@ describe('project routes config', () => {
           routeImpact: [{ paths: ['src/'], routes: 'all' }],
         }),
       );
-      await expect(loadSliceConfig(missingRoutesPath)).rejects.toThrow(
+      await expect(loadViewportableConfig(missingRoutesPath)).rejects.toThrow(
         'routeImpact requires routes or routeDiscovery',
       );
 
@@ -97,7 +97,7 @@ describe('project routes config', () => {
           routeImpact: [{ paths: ['src/dashboard/'], routes: ['/dashboard'] }],
         }),
       );
-      await expect(loadSliceConfig(unknownRoutePath)).rejects.toThrow(
+      await expect(loadViewportableConfig(unknownRoutePath)).rejects.toThrow(
         'routeImpact references unconfigured route: /dashboard',
       );
     } finally {
@@ -125,7 +125,7 @@ describe('project routes config', () => {
         }),
       );
 
-      const loaded = await loadSliceConfig(configPath);
+      const loaded = await loadViewportableConfig(configPath);
       expect(loaded.config.routeDiscovery).toEqual({
         files: ['config/routes.txt'],
         sitemaps: ['/sitemap.xml'],
@@ -141,7 +141,7 @@ describe('project routes config', () => {
           },
         }),
       );
-      await expect(loadSliceConfig(invalidFilePath)).rejects.toThrow(
+      await expect(loadViewportableConfig(invalidFilePath)).rejects.toThrow(
         'route discovery file must be a normalized repo-relative file path',
       );
     } finally {
@@ -162,7 +162,7 @@ describe('project routes config', () => {
         }),
       );
 
-      const valid = await loadSliceConfig(validPath);
+      const valid = await loadViewportableConfig(validPath);
       expect(valid.config.routeDiscovery?.nextjs).toEqual([
         { distDir: '.next' },
         { distDir: 'apps/web/.next' },
@@ -178,7 +178,7 @@ describe('project routes config', () => {
         }),
       );
 
-      await expect(loadSliceConfig(invalidPath)).rejects.toThrow(
+      await expect(loadViewportableConfig(invalidPath)).rejects.toThrow(
         'Next.js distDir must be a normalized repo-relative directory',
       );
     } finally {

@@ -12,7 +12,7 @@ function compareRun(): EngineMcpRun {
     mode: 'compare',
     exitCode: 1,
     outcome: 'findings',
-    reportPath: '.slice/compare/structural-diff.json',
+    reportPath: '.viewportable/compare/structural-diff.json',
     stderr: '',
     report: {
       summary: {
@@ -115,7 +115,7 @@ describe('Viewportable Canonical Agent Evidence Contract V4', () => {
       mode: 'scan',
       exitCode: 1,
       outcome: 'findings',
-      reportPath: '.slice/results.json',
+      reportPath: '.viewportable/results.json',
       stderr: '',
       report: {
         summary: {

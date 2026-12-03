@@ -41,7 +41,7 @@ function compareRun(source: unknown = authoredSource, type = 'protrusion'): Engi
     mode: 'compare',
     exitCode: 1,
     outcome: 'findings',
-    reportPath: '.slice/compare/structural-diff.json',
+    reportPath: '.viewportable/compare/structural-diff.json',
     stderr: '',
     report: {
       summary: {
@@ -83,7 +83,7 @@ function scanRun(): EngineMcpRun {
     mode: 'scan',
     exitCode: 1,
     outcome: 'findings',
-    reportPath: '.slice/scan/results.json',
+    reportPath: '.viewportable/scan/results.json',
     stderr: '',
     report: {
       summary: {

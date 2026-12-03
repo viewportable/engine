@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const widths = [320, 375, 430, 520];
-const outRoot = resolve('.slice/mcp-golden-agent');
+const outRoot = resolve('.viewportable/mcp-golden-agent');
 const evidenceRoot = resolve(outRoot, 'evidence');
 const acceptancePath = resolve(outRoot, 'acceptance.json');
 
@@ -123,13 +123,13 @@ try {
   const listed = await client.listTools();
   const names = listed.tools.map((tool) => tool.name).sort();
   assert(
-    JSON.stringify(names) === JSON.stringify(['viewportable_compare', 'viewportable_scan']),
+    JSON.stringify(names) === JSON.stringify(['compare', 'scan']),
     `unexpected MCP tools: ${JSON.stringify(names)}`,
   );
 
   const brokenCall = await client.callTool(
     {
-      name: 'viewportable_compare',
+      name: 'compare',
       arguments: {
         baselineUrl: baselineFixture.url,
         candidateUrl: candidateFixture.url,
@@ -178,7 +178,7 @@ try {
 
   const fixedCall = await client.callTool(
     {
-      name: 'viewportable_compare',
+      name: 'compare',
       arguments: {
         baselineUrl: baselineFixture.url,
         candidateUrl: candidateFixture.url,

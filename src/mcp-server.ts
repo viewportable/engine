@@ -25,7 +25,7 @@ const commonShape = {
     .min(1)
     .optional()
     .describe('Require this selector to become visible before scanning'),
-  config: z.string().min(1).optional().describe('Path to slice.config.json'),
+  config: z.string().min(1).optional().describe('Path to viewportable.config.json'),
   outBase: z
     .string()
     .min(1)
@@ -55,21 +55,21 @@ export function createViewportableMcpServer({
 } = {}): McpServer {
   const server = new McpServer(
     {
-      name: 'viewportable-engine',
+      name: 'viewportable',
       version: '0.1.0',
     },
     {
       instructions:
-        'Use viewportable_scan for one rendered application state or a bounded project route set from slice.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use viewportable_compare to compare baseline and candidate versions. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
+        'Use scan for one rendered application state or a bounded project route set from viewportable.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use compare to compare baseline and candidate versions. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
     },
   );
 
   server.registerTool(
-    'viewportable_scan',
+    'scan',
     {
       title: 'Scan responsive UI',
       description:
-        'Run deterministic Viewportable Engine responsive QA against one URL or a bounded project route set configured or discovered from slice.config.json, returning canonical evidence plus retained report paths.',
+        'Run deterministic Viewportable Engine responsive QA against one URL or a bounded project route set configured or discovered from viewportable.config.json, returning canonical evidence plus retained report paths.',
       inputSchema: z.object({
         url: z.string().url().describe('Application URL to inspect'),
         ...commonShape,
@@ -91,7 +91,7 @@ export function createViewportableMcpServer({
   );
 
   server.registerTool(
-    'viewportable_compare',
+    'compare',
     {
       title: 'Compare responsive UI',
       description:

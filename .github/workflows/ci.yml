@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: slice-ci-${{ github.workflow }}-${{ github.ref }}
+  group: viewportable-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +33,9 @@ jobs:
         run: npm ci --ignore-scripts
 
       # Fast deterministic gates first. Browser setup does not start unless these pass.
+      - name: Audit active naming
+        run: node scripts/audit-naming.mjs
+
       - name: Format check
         run: npm run fmt:check
 
@@ -93,23 +96,23 @@ jobs:
 
       - name: Start GitHub Action fixture server
         run: |
-          node scripts/demo-server.mjs > /tmp/slice-action-server.log 2>&1 &
-          echo $! > /tmp/slice-action-server.pid
+          node scripts/demo-server.mjs > /tmp/viewportable-action-server.log 2>&1 &
+          echo $! > /tmp/viewportable-action-server.pid
           for attempt in {1..30}; do
             if curl -fsS http://127.0.0.1:4173/fixed.html >/dev/null; then
               exit 0
             fi
             sleep 0.2
           done
-          cat /tmp/slice-action-server.log
+          cat /tmp/viewportable-action-server.log
           exit 1
 
       - name: GitHub Action smoke
         uses: ./
         with:
           url: http://127.0.0.1:4173/fixed.html
-          out: .slice/action-smoke
-          artifact-name: slice-action-smoke
+          out: .viewportable/action-smoke
+          artifact-name: viewportable-action-smoke
           install-browser: 'false'
 
       - name: GitHub Action project scan
@@ -119,34 +122,34 @@ jobs:
         with:
           url: http://127.0.0.1:4173
           config: examples/github/action-project.config.json
-          out: .slice/action-project-smoke
-          artifact-name: slice-action-project-smoke
+          out: .viewportable/action-project-smoke
+          artifact-name: viewportable-action-project-smoke
           install-browser: 'false'
 
       - name: Verify GitHub Action project scan
         env:
-          SLICE_PROJECT_OUTCOME: ${{ steps.project-action.outcome }}
-          SLICE_PROJECT_EXIT_CODE: ${{ steps.project-action.outputs.exit_code }}
-          SLICE_PROJECT_RESULT_PATH: ${{ steps.project-action.outputs.result_path }}
-          SLICE_PROJECT_AGENT_EVIDENCE_PATH: ${{ steps.project-action.outputs.agent_evidence_path }}
+          VIEWPORTABLE_PROJECT_OUTCOME: ${{ steps.project-action.outcome }}
+          VIEWPORTABLE_PROJECT_EXIT_CODE: ${{ steps.project-action.outputs.exit_code }}
+          VIEWPORTABLE_PROJECT_RESULT_PATH: ${{ steps.project-action.outputs.result_path }}
+          VIEWPORTABLE_PROJECT_AGENT_EVIDENCE_PATH: ${{ steps.project-action.outputs.agent_evidence_path }}
         run: |
-          test "$SLICE_PROJECT_OUTCOME" = "failure"
-          test "$SLICE_PROJECT_EXIT_CODE" = "1"
-          test "$SLICE_PROJECT_RESULT_PATH" = ".slice/action-project-smoke/project-results.json"
-          test "$SLICE_PROJECT_AGENT_EVIDENCE_PATH" = ".slice/action-project-smoke/agent-evidence.json"
-          test -f "$SLICE_PROJECT_RESULT_PATH"
-          test -f "$SLICE_PROJECT_AGENT_EVIDENCE_PATH"
-          test -f ".slice/action-project-smoke/routes/001-fixed.html/results.json"
-          test -f ".slice/action-project-smoke/routes/002-broken.html/results.json"
-          test -f ".slice/action-project-smoke/routes/003-fixed.html-source-sitemap/results.json"
-          test -f ".slice/action-project-smoke/routes/004-index.html/results.json"
+          test "$VIEWPORTABLE_PROJECT_OUTCOME" = "failure"
+          test "$VIEWPORTABLE_PROJECT_EXIT_CODE" = "1"
+          test "$VIEWPORTABLE_PROJECT_RESULT_PATH" = ".viewportable/action-project-smoke/project-results.json"
+          test "$VIEWPORTABLE_PROJECT_AGENT_EVIDENCE_PATH" = ".viewportable/action-project-smoke/agent-evidence.json"
+          test -f "$VIEWPORTABLE_PROJECT_RESULT_PATH"
+          test -f "$VIEWPORTABLE_PROJECT_AGENT_EVIDENCE_PATH"
+          test -f ".viewportable/action-project-smoke/routes/001-fixed.html/results.json"
+          test -f ".viewportable/action-project-smoke/routes/002-broken.html/results.json"
+          test -f ".viewportable/action-project-smoke/routes/003-fixed.html-source-sitemap/results.json"
+          test -f ".viewportable/action-project-smoke/routes/004-index.html/results.json"
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(
-            fs.readFileSync('.slice/action-project-smoke/project-results.json', 'utf8'),
+            fs.readFileSync('.viewportable/action-project-smoke/project-results.json', 'utf8'),
           );
           const evidence = JSON.parse(
-            fs.readFileSync('.slice/action-project-smoke/agent-evidence.json', 'utf8'),
+            fs.readFileSync('.viewportable/action-project-smoke/agent-evidence.json', 'utf8'),
           );
 
           if (report.mode !== 'project-scan') {
@@ -224,23 +227,23 @@ jobs:
           config: examples/github/action-project.config.json
           changed-files: |
             src/home/Hero.tsx
-          out: .slice/action-changed-scope-smoke
-          artifact-name: slice-action-changed-scope-smoke
+          out: .viewportable/action-changed-scope-smoke
+          artifact-name: viewportable-action-changed-scope-smoke
           install-browser: 'false'
 
       - name: Verify GitHub Action changed-scope project scan
         env:
-          SLICE_SCOPE_EXIT_CODE: ${{ steps.changed-scope-action.outputs.exit_code }}
-          SLICE_SCOPE_RESULT_PATH: ${{ steps.changed-scope-action.outputs.result_path }}
+          VIEWPORTABLE_SCOPE_EXIT_CODE: ${{ steps.changed-scope-action.outputs.exit_code }}
+          VIEWPORTABLE_SCOPE_RESULT_PATH: ${{ steps.changed-scope-action.outputs.result_path }}
         run: |
-          test "$SLICE_SCOPE_EXIT_CODE" = "0"
-          test "$SLICE_SCOPE_RESULT_PATH" = ".slice/action-changed-scope-smoke/project-results.json"
-          test -f ".slice/action-changed-scope-smoke/routes/001-fixed.html/results.json"
-          test ! -e ".slice/action-changed-scope-smoke/routes/002-broken.html"
+          test "$VIEWPORTABLE_SCOPE_EXIT_CODE" = "0"
+          test "$VIEWPORTABLE_SCOPE_RESULT_PATH" = ".viewportable/action-changed-scope-smoke/project-results.json"
+          test -f ".viewportable/action-changed-scope-smoke/routes/001-fixed.html/results.json"
+          test ! -e ".viewportable/action-changed-scope-smoke/routes/002-broken.html"
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(
-            fs.readFileSync('.slice/action-changed-scope-smoke/project-results.json', 'utf8'),
+            fs.readFileSync('.viewportable/action-changed-scope-smoke/project-results.json', 'utf8'),
           );
 
           if (
@@ -275,29 +278,29 @@ jobs:
           url: http://127.0.0.1:4173/action-compare-candidate.html
           baseline-url: http://127.0.0.1:4173/action-compare-baseline.html
           config: examples/github/action-compare.config.json
-          out: .slice/action-compare-smoke
-          artifact-name: slice-action-compare-smoke
+          out: .viewportable/action-compare-smoke
+          artifact-name: viewportable-action-compare-smoke
           install-browser: 'false'
 
       - name: Verify GitHub Action compare smoke
         env:
-          SLICE_COMPARE_OUTCOME: ${{ steps.compare-action.outcome }}
-          SLICE_COMPARE_EXIT_CODE: ${{ steps.compare-action.outputs.exit_code }}
-          SLICE_COMPARE_RESULT_PATH: ${{ steps.compare-action.outputs.result_path }}
-          SLICE_COMPARE_AGENT_EVIDENCE_PATH: ${{ steps.compare-action.outputs.agent_evidence_path }}
+          VIEWPORTABLE_COMPARE_OUTCOME: ${{ steps.compare-action.outcome }}
+          VIEWPORTABLE_COMPARE_EXIT_CODE: ${{ steps.compare-action.outputs.exit_code }}
+          VIEWPORTABLE_COMPARE_RESULT_PATH: ${{ steps.compare-action.outputs.result_path }}
+          VIEWPORTABLE_COMPARE_AGENT_EVIDENCE_PATH: ${{ steps.compare-action.outputs.agent_evidence_path }}
         run: |
-          test "$SLICE_COMPARE_OUTCOME" = "failure"
-          test "$SLICE_COMPARE_EXIT_CODE" = "1"
-          test "$SLICE_COMPARE_RESULT_PATH" = ".slice/action-compare-smoke/structural-diff.json"
-          test "$SLICE_COMPARE_AGENT_EVIDENCE_PATH" = ".slice/action-compare-smoke/agent-evidence.json"
-          test -f "$SLICE_COMPARE_AGENT_EVIDENCE_PATH"
+          test "$VIEWPORTABLE_COMPARE_OUTCOME" = "failure"
+          test "$VIEWPORTABLE_COMPARE_EXIT_CODE" = "1"
+          test "$VIEWPORTABLE_COMPARE_RESULT_PATH" = ".viewportable/action-compare-smoke/structural-diff.json"
+          test "$VIEWPORTABLE_COMPARE_AGENT_EVIDENCE_PATH" = ".viewportable/action-compare-smoke/agent-evidence.json"
+          test -f "$VIEWPORTABLE_COMPARE_AGENT_EVIDENCE_PATH"
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(
-            fs.readFileSync('.slice/action-compare-smoke/structural-diff.json', 'utf8'),
+            fs.readFileSync('.viewportable/action-compare-smoke/structural-diff.json', 'utf8'),
           );
           const agentEvidence = JSON.parse(
-            fs.readFileSync('.slice/action-compare-smoke/agent-evidence.json', 'utf8'),
+            fs.readFileSync('.viewportable/action-compare-smoke/agent-evidence.json', 'utf8'),
           );
 
           if (agentEvidence.schemaVersion !== 'viewportable.agent-evidence.v5') {
@@ -351,6 +354,6 @@ jobs:
       - name: Stop GitHub Action fixture server
         if: ${{ always() }}
         run: |
-          if [[ -f /tmp/slice-action-server.pid ]]; then
-            kill "$(cat /tmp/slice-action-server.pid)" 2>/dev/null || true
+          if [[ -f /tmp/viewportable-action-server.pid ]]; then
+            kill "$(cat /tmp/viewportable-action-server.pid)" 2>/dev/null || true
           fi

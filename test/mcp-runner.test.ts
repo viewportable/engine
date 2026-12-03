@@ -11,14 +11,14 @@ describe('Viewportable MCP runner', () => {
   it('registers scan and compare tools with explicit schemas', () => {
     const server = createViewportableMcpServer();
 
-    expect(server.toolInputSchemaJson('viewportable_scan')).toMatchObject({
+    expect(server.toolInputSchemaJson('scan')).toMatchObject({
       type: 'object',
       properties: {
         url: { type: 'string' },
       },
       required: ['url'],
     });
-    expect(server.toolInputSchemaJson('viewportable_compare')).toMatchObject({
+    expect(server.toolInputSchemaJson('compare')).toMatchObject({
       type: 'object',
       properties: {
         baselineUrl: { type: 'string' },
@@ -39,7 +39,7 @@ describe('Viewportable MCP runner', () => {
         timeoutMs: 10_000,
         boundary: false,
         readySelector: '#app',
-        config: 'slice.config.json',
+        config: 'viewportable.config.json',
         changedFiles: ['src/home/Hero.tsx', 'src/shared/theme.ts'],
       },
     });
@@ -60,7 +60,7 @@ describe('Viewportable MCP runner', () => {
       '--ready-selector',
       '#app',
       '--config',
-      'slice.config.json',
+      'viewportable.config.json',
       '--changed-file',
       'src/home/Hero.tsx',
       '--changed-file',
@@ -90,7 +90,7 @@ describe('Viewportable MCP runner', () => {
       mode: 'compare',
       exitCode: 1,
       outcome: 'findings',
-      reportPath: '.slice/mcp/compare-123/structural-diff.json',
+      reportPath: '.viewportable/mcp/compare-123/structural-diff.json',
       stderr: '',
       report: {
         summary: {
@@ -141,7 +141,7 @@ describe('Viewportable MCP runner', () => {
         },
       ],
       evidence: {
-        reportPath: '.slice/mcp/compare-123/structural-diff.json',
+        reportPath: '.viewportable/mcp/compare-123/structural-diff.json',
         format: 'structural-diff.v1',
       },
       error: null,
@@ -154,7 +154,7 @@ describe('Viewportable MCP runner', () => {
       mode: 'scan',
       exitCode: 1,
       outcome: 'findings',
-      reportPath: '.slice/mcp/scan-123/results.json',
+      reportPath: '.viewportable/mcp/scan-123/results.json',
       stderr: '',
       report: {
         summary: {
@@ -185,7 +185,7 @@ describe('Viewportable MCP runner', () => {
       },
       findings: [],
       evidence: {
-        reportPath: '.slice/mcp/scan-123/results.json',
+        reportPath: '.viewportable/mcp/scan-123/results.json',
         format: 'results.v1',
       },
       error: null,
@@ -208,7 +208,7 @@ describe('Viewportable MCP runner', () => {
       },
       findings: [],
       evidence: {
-        reportPath: '.slice/mcp/scan-123/routes/001-root/results.json',
+        reportPath: '.viewportable/mcp/scan-123/routes/001-root/results.json',
         format: 'results.v1',
       },
       error: null,
@@ -218,7 +218,7 @@ describe('Viewportable MCP runner', () => {
       mode: 'scan',
       exitCode: 0,
       outcome: 'clean',
-      reportPath: '.slice/mcp/scan-123/project-results.json',
+      reportPath: '.viewportable/mcp/scan-123/project-results.json',
       report: {
         mode: 'project-scan',
       },
@@ -245,7 +245,7 @@ describe('Viewportable MCP runner', () => {
           },
         ],
         evidence: {
-          reportPath: '.slice/mcp/scan-123/project-results.json',
+          reportPath: '.viewportable/mcp/scan-123/project-results.json',
           format: 'project-results.v1',
         },
         error: null,
@@ -276,7 +276,7 @@ describe('Viewportable MCP runner', () => {
       mode: 'scan',
       exitCode: 2,
       outcome: 'infra_failure',
-      reportPath: '.slice/mcp/scan-123/results.json',
+      reportPath: '.viewportable/mcp/scan-123/results.json',
       report: null,
       stderr: 'page did not become ready',
     });

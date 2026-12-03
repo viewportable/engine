@@ -23,18 +23,18 @@ Use the same browser build, OS/architecture, viewport matrix, route and readines
 settings. Baseline updates are explicit; compare never rewrites the baseline.
 Stored mode rejects redirects away from the requested URL and overlapping or linked report files; it cannot claim exact boundaries between samples. Multi-route baselines,
 full rendering provenance and V6 coverage are follow-up work.
-The legacy `slice URL --baseline-url URL` path remains supported during migration.
+Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.
 This interface is not yet published to npm.
 
 
-Viewportable Engine is deterministic responsive QA for coding agents and CI. It opens one URL in Chromium, scans a configured viewport matrix, detects horizontal overflow, fixed-element collisions, and fixed-content occlusion, searches exact per-issue breakpoint boundaries, groups deterministic layout root causes, and writes machine-readable evidence to `.slice/results.json` - without screenshots or AI-based visual judgment.
+Viewportable Engine is deterministic responsive QA for coding agents and CI. It opens one URL in Chromium, scans a configured viewport matrix, detects horizontal overflow, fixed-element collisions, and fixed-content occlusion, searches exact per-issue breakpoint boundaries, groups deterministic layout root causes, and writes machine-readable evidence to `.viewportable/results.json` - without screenshots or AI-based visual judgment.
 
-The repository and product are **Viewportable Engine**. The compatibility CLI package remains **`@viewportable/slice`** and the executable remains **`slice`**. Publishing is intentionally disabled with `"private": true` until the v0.1 release decision.
+The repository and product are **Viewportable Engine**. The CLI package and executable are both **`viewportable`**. Publishing is intentionally disabled with `"private": true` until the v0.1 release decision.
 
 After package publication, the intended one-shot form is:
 
 ```bash
-npx @viewportable/slice http://localhost:3000
+npx viewportable scan http://localhost:3000
 ```
 
 ## Scan a bounded project route set
@@ -70,14 +70,14 @@ indexes/recursive crawling are not followed.
 Then run the ordinary command against the application origin:
 
 ```bash
-slice http://localhost:3000
+viewportable scan http://localhost:3000
 ```
 
 Project scans still do not perform an unconstrained crawl. Each configured or discovered route gets its own
 `results.json` and strict Canonical Agent Evidence V5 sidecar, while the project root receives:
 
 ```text
-.slice/
+.viewportable/
   project-results.json
   agent-evidence.json
   routes/
@@ -116,7 +116,7 @@ Changed-Scope Mapping V1 keeps scope reduction explicit and conservative. Add de
 Then pass each repo-relative changed file at runtime:
 
 ```bash
-slice http://localhost:3000 \
+viewportable scan http://localhost:3000 \
   --changed-file src/dashboard/Card.tsx \
   --changed-file src/dashboard/Chart.tsx
 ```
@@ -132,7 +132,7 @@ For the composite Action, provide the same runtime input as newline-separated `c
 ```yaml
 with:
   url: http://127.0.0.1:3000
-  config: slice.config.json
+  config: viewportable.config.json
   changed-files: |
     src/dashboard/Card.tsx
     src/dashboard/Chart.tsx
@@ -178,15 +178,15 @@ Viewportable Engine includes a local stdio MCP server that exposes the same prod
 V1 tools:
 
 ```text
-viewportable_scan
-viewportable_compare
+scan
+compare
 ```
 
-The MCP layer does **not** reimplement detection. Each tool invokes the built `slice` CLI, reads the same `results.json` or `structural-diff.json`, returns a compact structured result to the agent, and retains the full evidence under:
+The MCP layer does **not** reimplement detection. Each tool invokes the built `viewportable` CLI, reads the same `results.json` or `structural-diff.json`, returns a compact structured result to the agent, and retains the full evidence under:
 
 ```text
-.slice/mcp/scan-*/
-.slice/mcp/compare-*/
+.viewportable/mcp/scan-*/
+.viewportable/mcp/compare-*/
 ```
 
 Build and start it from this repository:
@@ -194,7 +194,7 @@ Build and start it from this repository:
 ```bash
 npm ci
 npm run build
-node dist/mcp.mjs
+node dist/cli.mjs mcp
 ```
 
 A generic local MCP client configuration can launch the server with:
@@ -202,17 +202,21 @@ A generic local MCP client configuration can launch the server with:
 ```json
 {
   "command": "node",
-  "args": ["/absolute/path/to/viewportable-engine/dist/mcp.mjs"]
+  "args": ["/absolute/path/to/viewportable-engine/dist/cli.mjs", "mcp"]
 }
 ```
 
 After package publication, the intended binary is:
 
 ```text
-viewportable-mcp
+viewportable mcp
 ```
 
-and the package exposes it alongside the compatibility `slice` CLI.
+The canonical entry point is `viewportable mcp`. The package remains private until release acceptance.
+
+### Migration from historical local builds
+
+Use `viewportable.config.json` and `.viewportable/` for new projects. The loader can still read an old `slice.config.json` when it is the only default config; if both exist, select one explicitly with `--config`. Existing `.slice/` artifacts are ignored, not migrated or deleted. The historical Openings benchmark continues using its pinned external harness interface. Historical research, tagged references and evidence schema IDs are unchanged. The public command and MCP tool names are not duplicated by legacy aliases.
 
 The tool contract preserves Engine semantics:
 
@@ -245,7 +249,7 @@ Agents must treat `finding.repair` as authoritative and must not recreate the el
 
 See [Canonical Agent Evidence Contract V5](docs/contracts/agent-evidence-v5.md). The [V4](docs/contracts/agent-evidence-v4.md), [V3](docs/contracts/agent-evidence-v3.md), [V2](docs/contracts/agent-evidence-v2.md), and [V1](docs/contracts/agent-evidence-v1.md) contracts remain available as compatibility boundaries.
 
-`viewportable_compare` returns introduced canonical `findings[]` directly to the agent; resolved evidence remains in the retained full structural report. `viewportable_scan` returns failing viewports and canonical root causes for a single page. When its config contains `routes` or `routeDiscovery`, it returns the project evidence envelope with one strict V5 payload per selected route while retaining every route report.
+`compare` returns introduced canonical `findings[]` directly to the agent; resolved evidence remains in the retained full structural report. `scan` returns failing viewports and canonical root causes for a single page. When its config contains `routes` or `routeDiscovery`, it returns the project evidence envelope with one strict V5 payload per selected route while retaining every route report.
 
 ### Real build-tool source-map acceptance
 
@@ -265,7 +269,7 @@ Because real build tools often emit source paths such as `../../src/Candidate.so
 Retained acceptance evidence is written under:
 
 ```text
-.slice/build-tool-source-map-acceptance/
+.viewportable/build-tool-source-map-acceptance/
 ```
 
 ### Real build-tool agent repair E2E
@@ -287,14 +291,14 @@ read_source_range        # max 5 lines, bounded byte budget
   ↓
 replace_source_line      # attributed line only, exactly one write
   ↓
-rebuild_and_compare      # Sass + Vite + viewportable_compare
+rebuild_and_compare      # Sass + Vite + compare
   ↓
 0 findings
 ```
 
 There is no shell tool and no full-file read tool. The harness asserts that only one source line changed, exactly one write occurred, and the final V5 comparison is clean. Source-map identifiers may arrive as the raw `../../src/...` path, the normalized `src/...` form, or the resolved URL; all accepted aliases map to the same fixed authored target and never enable arbitrary path access.
 
-A repeatable real-model proof is available through the **Real Build-Tool Agent Repair** workflow. It accepts any one of the repository secrets `OPENAI_API_KEY`, `OPENAI_API_TOKEN`, or `OPEN_API_TOKEN`, then uses GPT-5.6 through the OpenAI Responses API with strict JSON-schema function tools and the same three tool handlers as scripted CI. Evidence is retained under `.slice/build-tool-agent-repair/`.
+A repeatable real-model proof is available through the **Real Build-Tool Agent Repair** workflow. It accepts any one of the repository secrets `OPENAI_API_KEY`, `OPENAI_API_TOKEN`, or `OPEN_API_TOKEN`, then uses GPT-5.6 through the OpenAI Responses API with strict JSON-schema function tools and the same three tool handlers as scripted CI. Evidence is retained under `.viewportable/build-tool-agent-repair/`.
 
 The accepted GPT-5.6 proof on 2026-09-22 read 121 of 258 source bytes, performed exactly one write, used exactly three tool calls (`read_source_range -> replace_source_line -> rebuild_and_compare`), and finished with zero findings. The API run consumed 5,170 total tokens.
 
@@ -325,7 +329,7 @@ The manual **Real Build-Tool Agent Repair** workflow accepts a `min-width` or `w
 Scan mode now carries the same deterministic location chain for horizontal-overflow root causes:
 
 ```text
-viewportable_scan
+scan
   ↓
 horizontal-overflow finding
   ↓
@@ -339,7 +343,7 @@ narrow source edit
   ↓
 production rebuild
   ↓
-viewportable_scan
+scan
   ↓
 clean
 ```
@@ -361,7 +365,7 @@ The matrix uses the same Sass/Vite fixture project as compare-mode acceptance bu
 - `min-width: 700px` from `Scan.source.scss`;
 - fixed `width: 700px` from `Scan.width.source.scss`.
 
-For each scenario the harness calls only `viewportable_scan`, requires V5 to mark the grouped finding repairable and retain its V4 authored evidence, reads only a small range around that location, changes exactly one SCSS line, rebuilds production assets, and requires a clean rescan.
+For each scenario the harness calls only `scan`, requires V5 to mark the grouped finding repairable and retain its V4 authored evidence, reads only a small range around that location, changes exactly one SCSS line, rebuilds production assets, and requires a clean rescan.
 
 ### MCP golden agent flow
 
@@ -376,7 +380,7 @@ It performs one continuous agent-style lifecycle:
 ```text
 MCP client connects over stdio
         ↓
-viewportable_compare
+compare
         ↓
 broken candidate
         ↓
@@ -387,19 +391,19 @@ candidate is fixed
         ↓
 same MCP connection
         ↓
-viewportable_compare
+compare
         ↓
 0 findings
 ```
 
-The acceptance harness does not call Engine internals directly. It launches the packaged `dist/mcp.mjs`, performs the MCP initialize/list-tools/call-tool protocol through `StdioClientTransport`, and verifies structured output. Full before/after Engine reports plus a compact acceptance record are retained in `.slice/mcp-golden-agent/`.
+The acceptance harness does not call Engine internals directly. It launches the packaged `dist/mcp.mjs`, performs the MCP initialize/list-tools/call-tool protocol through `StdioClientTransport`, and verifies structured output. Full before/after Engine reports plus a compact acceptance record are retained in `.viewportable/mcp-golden-agent/`.
 
 ### Structural baseline comparison
 
 Viewportable Engine can also compare the same UI state between a baseline and candidate URL. This mode reports structural relationship changes instead of treating unusual geometry in one render as a defect by itself.
 
 ```bash
-slice http://localhost:3001 \
+viewportable compare http://localhost:3001 \
   --baseline-url http://localhost:3000 \
   --widths 390,768,1024
 ```
@@ -420,7 +424,7 @@ Only **introduced** structural changes make the command exit with code `1`. Reso
 The compare report is written separately from ordinary scan output:
 
 ```text
-.slice/structural-diff.json
+.viewportable/structural-diff.json
 ```
 
 Repeated observations of the same relationship across adjacent sampled widths are also grouped into canonical sampled ranges. Raw per-viewport changes remain in `viewports[].changes`, while top-level `ranges[]` gives one product-facing unit such as `375-430px`. A missing observation at an intermediate sampled width splits the range.
@@ -455,7 +459,7 @@ Example:
         + id:cta in id:card contained -> protruding (right)
 
   2 introduced | 0 resolved in 1 viewports
-  .slice/structural-diff.json
+  .viewportable/structural-diff.json
 ```
 
 Cross-version matching does not rely on Chromium backend node IDs. It prefers stable authored IDs and test attributes, then uses a conservative structural-path fallback with match quality retained in the evidence.
@@ -476,7 +480,7 @@ Cross-version matching does not rely on Chromium backend node IDs. It prefers st
     issue-1  breaks at 712px  (9 probes, range 430-768)
 
   2 failures in 8 viewports · 3.4s
-  .slice/results.json
+  .viewportable/results.json
 ```
 
 ```json
@@ -524,8 +528,8 @@ npm run demo
 The demo scans a small standalone pricing site twice: first with an intentional responsive overflow, then with the CSS fix. JSON reports are kept at:
 
 ```text
-.slice/demo/broken/results.json
-.slice/demo/fixed/results.json
+.viewportable/demo/broken/results.json
+.viewportable/demo/fixed/results.json
 ```
 
 To see the bug in a browser:
@@ -569,12 +573,12 @@ transition point           <=>  exact boundary
 visible element            <=>  CSS selector + overflowPx
 ```
 
-Open `http://127.0.0.1:4173/fixed.html` in Responsively to compare the corrected version. Viewportable Engine writes the broken-page evidence to `.slice/demo-responsively/results.json`.
+Open `http://127.0.0.1:4173/fixed.html` in Responsively to compare the corrected version. Viewportable Engine writes the broken-page evidence to `.viewportable/demo-responsively/results.json`.
 
 For the exact boundary experiment, Viewportable Engine also scans `742`, `743`, and `744` pixels. A ready-to-import Responsively backup lives at:
 
 ```text
-examples/responsively/slice-boundary-suite.json
+examples/responsively/viewportable-boundary-suite.json
 ```
 
 Import it from Responsively's device/suite manager, then activate **Viewportable Engine Boundary 742-744**. This gives three side-by-side previews around the same boundary that Viewportable Engine reports. With the shared 1px overflow tolerance, the golden result is `742 FAIL / 743 PASS / 744 PASS`, and the reported boundary is `742px` - the last bad width when moving from wide to narrow.
@@ -619,14 +623,14 @@ Source attribution is intentionally conservative: ambiguous or inaccessible styl
 For SPAs or authenticated/local harnesses, require a visible element that proves the intended application state mounted before Viewportable Engine scans it:
 
 ```sh
-slice http://127.0.0.1:4173 --ready-selector 'main[data-app-ready]'
+viewportable scan http://127.0.0.1:4173 --ready-selector 'main[data-app-ready]'
 ```
 
 If the selector does not become visible within `--timeout`, Viewportable Engine exits with code `2` and does not write a partial report. This prevents a login, error, or loading shell from being mistaken for a clean application scan.
 
 ### Project configuration and suppressions
 
-Put project defaults in `slice.config.json` at the working directory root:
+Put project defaults in `viewportable.config.json` at the working directory root:
 
 ```json
 {
@@ -636,7 +640,7 @@ Put project defaults in `slice.config.json` at the working directory root:
   "timeout": 30000,
   "readySelector": "main[data-app-ready]",
   "boundary": true,
-  "out": ".slice",
+  "out": ".viewportable",
   "ignore": [
     {
       "type": "fixed-content-occlusion",
@@ -727,7 +731,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: slice-${{ github.workflow }}-${{ github.ref }}
+  group: viewportable-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -753,10 +757,10 @@ jobs:
         uses: viewportable/engine@v0.1.0-rc.1
         with:
           url: http://127.0.0.1:3000
-          config: slice.config.json
+          config: viewportable.config.json
 ```
 
-The action uploads the rich Engine report plus `.slice/agent-evidence.json` as `slice-results` by default. Single-page and compare runs expose strict Canonical Agent Evidence V5. Project scans expose `project-results.json`, the project evidence envelope at `agent_evidence_path`, and the retained `routes/` evidence tree. Use the `out` and `artifact-name` inputs to change those values. Set `install-browser: 'false'` only when Playwright Chromium and its OS dependencies are already installed earlier in the job.
+The action uploads the rich Engine report plus `.viewportable/agent-evidence.json` as `viewportable-results` by default. Single-page and compare runs expose strict Canonical Agent Evidence V5. Project scans expose `project-results.json`, the project evidence envelope at `agent_evidence_path`, and the retained `routes/` evidence tree. Use the `out` and `artifact-name` inputs to change those values. Set `install-browser: 'false'` only when Playwright Chromium and its OS dependencies are already installed earlier in the job.
 
 For structural PR comparison, pass the candidate URL as `url` and the reference render as `baseline-url`:
 
@@ -766,8 +770,8 @@ For structural PR comparison, pass the candidate URL as `url` and the reference 
   with:
     url: http://127.0.0.1:3001
     baseline-url: http://127.0.0.1:3000
-    out: .slice/compare
-    artifact-name: slice-structural-diff
+    out: .viewportable/compare
+    artifact-name: viewportable-structural-diff
 ```
 
 When `baseline-url` is set, the Action switches to structural compare mode, writes `structural-diff.json` plus `agent-evidence.json`, renders introduced/resolved structural ranges and canonical V5 repair status in the GitHub job summary, uploads both artifacts, and preserves the same exit contract: `0` no introduced changes, `1` introduced changes, `2` scanner/setup failure. The `result_path` output automatically points to either `results.json` or `structural-diff.json`; `agent_evidence_path` points to the V5 sidecar.
@@ -830,7 +834,7 @@ It starts the real App server on an ephemeral local port, queues an App-owned re
 
 See [ADR-0002](docs/adr/0002-github-app-check-ownership.md).
 
-The copy-ready single-render workflow lives at `examples/github/slice.yml`. A full pull-request example that checks out `base.sha` and `head.sha`, starts both versions, and compares them lives at `examples/github/compare.yml`. The repository CI exercises both Action modes end to end.
+The copy-ready single-render workflow lives at `examples/github/viewportable.yml`. A full pull-request example that checks out `base.sha` and `head.sha`, starts both versions, and compares them lives at `examples/github/compare.yml`. The repository CI exercises both Action modes end to end.
 
 ## Openings Golden Acceptance
 
@@ -858,10 +862,10 @@ Acceptance is deliberately stronger than a single screenshot or sample width:
 The run writes retained evidence under:
 
 ```text
-.slice/golden/openings/broken/results.json
-.slice/golden/openings/fixed-1/results.json
-.slice/golden/openings/fixed-2/results.json
-.slice/golden/openings/summary.json
+.viewportable/golden/openings/broken/results.json
+.viewportable/golden/openings/fixed-1/results.json
+.viewportable/golden/openings/fixed-2/results.json
+.viewportable/golden/openings/summary.json
 ```
 
 The harness requires a clean Openings working tree by default. Set `OPENINGS_ALLOW_DIRTY=1` only when deliberately validating uncommitted work.
@@ -892,7 +896,7 @@ The first RC is prepared only after that pass:
 npm version 0.1.0-rc.1 --no-git-tag-version
 ```
 
-Then finalize the changelog date and confirm release-facing Action examples in this README and `examples/github/slice.yml` use the immutable `viewportable/engine@v0.1.0-rc.1` reference.
+Then finalize the changelog date and confirm release-facing Action examples in this README and `examples/github/viewportable.yml` use the immutable `viewportable/engine@v0.1.0-rc.1` reference.
 
 Validate that exact tag contract before committing:
 

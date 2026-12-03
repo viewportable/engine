@@ -42,7 +42,7 @@
   ],
   "suites": [
     {
-      "id": "slice-boundary-742-744",
+      "id": "viewportable-boundary-742-744",
       "name": "Viewportable Engine Boundary 742-744",
       "devices": [
         "9c85ca39-0f3a-4ff9-b742-000000000742",

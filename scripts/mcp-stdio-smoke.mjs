@@ -60,8 +60,7 @@ async function verifyStdio(args) {
             send({ id: 2, method: 'tools/list', params: {} });
           } else if (message.id === 2) {
             const names = message.result?.tools?.map((tool) => tool.name);
-            assert.ok(names?.includes('viewportable_scan'), line);
-            assert.ok(names?.includes('viewportable_compare'), line);
+            assert.deepEqual(names?.sort(), ['compare', 'scan'], line);
             listed = true;
             child.stdin.end();
           } else {

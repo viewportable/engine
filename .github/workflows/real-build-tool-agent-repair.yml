@@ -63,6 +63,6 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: real-build-tool-agent-repair
-          path: .slice/build-tool-agent-repair
+          path: .viewportable/build-tool-agent-repair
           if-no-files-found: warn
           retention-days: 14

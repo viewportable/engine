@@ -283,7 +283,7 @@ export async function discoverProjectRoutes({
   if (explicitRoutes.length > 0) {
     sources.push({
       kind: 'config',
-      source: 'slice.config.json#routes',
+      source: 'viewportable.config.json#routes',
       discoveredRoutes: explicitRoutes.length,
     });
   }

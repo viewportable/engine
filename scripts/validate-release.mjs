@@ -19,16 +19,12 @@ async function requireFile(relativePath) {
 
 const packageJson = JSON.parse(await read('package.json'));
 
-if (packageJson.name !== '@viewportable/slice') {
-  throw new Error('package.json name must be @viewportable/slice');
+if (packageJson.name !== 'viewportable') {
+  throw new Error('package.json name must be viewportable');
 }
 
-if (packageJson.bin?.slice !== './dist/cli.mjs') {
-  throw new Error('package.json must expose ./dist/cli.mjs as bin.slice');
-}
-
-if (packageJson.bin?.['viewportable-mcp'] !== './dist/mcp.mjs') {
-  throw new Error('package.json must expose ./dist/mcp.mjs as bin.viewportable-mcp');
+if (packageJson.bin?.viewportable !== './dist/cli.mjs') {
+  throw new Error('package.json must expose ./dist/cli.mjs as bin.viewportable');
 }
 
 if (packageJson.license !== 'AGPL-3.0-only') {
@@ -124,10 +120,10 @@ for (const requiredFragment of [
   'source-root',
   'agent_evidence_path',
   'agent-evidence.json',
-  'SLICE_AGENT_EVIDENCE_PATH',
+  'VIEWPORTABLE_AGENT_EVIDENCE_PATH',
   'project-results.json',
   'changed-files',
-  'SLICE_CHANGED_FILES',
+  'VIEWPORTABLE_CHANGED_FILES',
   '${{ inputs.out }}/routes',
 ]) {
   if (!action.includes(requiredFragment)) {
@@ -149,13 +145,13 @@ if (expectedTag) {
 
   const [readme, example, compareExample] = await Promise.all([
     read('README.md'),
-    read('examples/github/slice.yml'),
+    read('examples/github/viewportable.yml'),
     read('examples/github/compare.yml'),
   ]);
 
   for (const [name, content] of [
     ['README.md', readme],
-    ['examples/github/slice.yml', example],
+    ['examples/github/viewportable.yml', example],
     ['examples/github/compare.yml', compareExample],
   ]) {
     if (content.includes('viewportable/engine@main')) {

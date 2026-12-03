@@ -52,7 +52,7 @@ async function startFixtureServer(): Promise<{ server: Server; baseUrl: string }
 }
 
 async function makeOutDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'slice-test-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'viewportable-test-'));
   tempDirs.push(dir);
   return dir;
 }
@@ -139,7 +139,7 @@ describe('structural browser diff', () => {
   });
 });
 
-describe('slice CLI', () => {
+describe('Viewportable CLI', () => {
   it('compares a candidate against a baseline and fails on introduced structural changes', async () => {
     const out = await makeOutDir();
     const result = await runCli('structural-diff-candidate.html', [
@@ -1022,7 +1022,7 @@ describe('slice CLI', () => {
   it('loads project config and retains suppressed findings as evidence', async () => {
     const workspace = await makeOutDir();
     const out = path.join(workspace, 'report');
-    const configPath = path.join(workspace, 'slice.config.json');
+    const configPath = path.join(workspace, 'viewportable.config.json');
 
     await writeFile(
       configPath,
@@ -1061,7 +1061,7 @@ describe('slice CLI', () => {
   it('lets explicit CLI values override project config', async () => {
     const workspace = await makeOutDir();
     const out = path.join(workspace, 'report');
-    const configPath = path.join(workspace, 'slice.config.json');
+    const configPath = path.join(workspace, 'viewportable.config.json');
 
     await writeFile(
       configPath,

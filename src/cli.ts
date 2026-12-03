@@ -22,7 +22,7 @@ import {
   updateStoredBaseline,
 } from './compare/stored-baseline.js';
 import { captureBrowserSurface } from './capture.js';
-import { loadSliceConfig, type SliceConfig, type SuppressionRule } from './config.js';
+import { loadViewportableConfig, type ViewportableConfig, type SuppressionRule } from './config.js';
 import { planProjectScope } from './changed-scope.js';
 import { findUniqueCssSource } from './css-source.js';
 import { findCssSourceLocation } from './css-source-location.js';
@@ -54,7 +54,7 @@ import type {
   RootCauseBoundary,
   RootCauseDiagnosis,
   RootCauseObservation,
-  SliceResults,
+  EngineResults,
   ViewportResult,
   WrappingIssue,
   WrappingRootCause,
@@ -64,7 +64,7 @@ const DEFAULT_WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440];
 const DEFAULT_HEIGHT = 900;
 const DEFAULT_WAIT_MS = 300;
 const DEFAULT_TIMEOUT_MS = 30_000;
-const DEFAULT_OUT_DIR = '.slice';
+const DEFAULT_OUT_DIR = '.viewportable';
 
 interface CliOptions {
   widths: string;
@@ -117,14 +117,14 @@ interface RawCaptureResult {
   rootCauses: CapturedRootCause[];
 }
 
-class SliceCliError extends Error {}
+class ViewportableCliError extends Error {}
 
 function parsePositiveInteger(value: string, name: string, allowZero = false): number {
   const parsed = Number(value);
   const valid = Number.isInteger(parsed) && (allowZero ? parsed >= 0 : parsed > 0);
 
   if (!valid) {
-    throw new SliceCliError(
+    throw new ViewportableCliError(
       `${name} must be ${allowZero ? 'a non-negative' : 'a positive'} integer`,
     );
   }
@@ -144,7 +144,7 @@ function parseWidths(value: string): number[] {
     .map((part) => parsePositiveInteger(part, '--widths'));
 
   if (widths.length === 0) {
-    throw new SliceCliError('--widths must contain at least one width');
+    throw new ViewportableCliError('--widths must contain at least one width');
   }
 
   return [...new Set(widths)];
@@ -159,7 +159,11 @@ function optionFromConfig<T>(
   return command.getOptionValueSource(name) === 'cli' ? cliValue : (configValue ?? cliValue);
 }
 
-function resolveRunOptions(command: Command, options: CliOptions, config: SliceConfig): RunOptions {
+function resolveRunOptions(
+  command: Command,
+  options: CliOptions,
+  config: ViewportableConfig,
+): RunOptions {
   return {
     ...options,
     widths: optionFromConfig(command, 'widths', options.widths, config.widths?.join(',')),
@@ -1011,7 +1015,7 @@ async function runCompare(
   return exitCode;
 }
 
-async function runSlice(url: string, options: RunOptions, renderOutput = true): Promise<number> {
+async function runScan(url: string, options: RunOptions, renderOutput = true): Promise<number> {
   const widths = parseWidths(options.widths);
   const height = parsePositiveInteger(options.height, '--height');
   const timeout = parsePositiveInteger(options.timeout, '--timeout');
@@ -1219,7 +1223,7 @@ async function runSlice(url: string, options: RunOptions, renderOutput = true): 
     const rootCauses: RootCause[] = [...overflowRootCauses, ...wrappingRootCauses];
     const durationMs = Date.now() - startedAt;
     const failed = viewports.filter((viewport) => viewport.status === 'fail').length;
-    const results: SliceResults = {
+    const results: EngineResults = {
       version: 1,
       url,
       timestamp: new Date().toISOString(),
@@ -1274,7 +1278,7 @@ const explicitCompare = subcommand === 'compare';
 const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] === 'update';
 
 program
-  .name('slice')
+  .name('viewportable')
   .description('Deterministic responsive QA for coding agents')
   .argument(
     explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
@@ -1316,26 +1320,28 @@ program
   )
   .exitOverride()
   .action(async (urlArg: string | undefined, options: CliOptions, command: Command) => {
-    const loaded = await loadSliceConfig(options.config);
+    const loaded = await loadViewportableConfig(options.config);
     const resolved = resolveRunOptions(command, options, loaded.config);
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
     const url = urlArg ?? loaded.config.url;
     if (!url) {
-      throw new SliceCliError('Provide a candidate URL or set url in viewportable.config.json');
+      throw new ViewportableCliError(
+        'Provide a candidate URL or set url in viewportable.config.json',
+      );
     }
 
     if (explicitScan && resolved.baselineUrl) {
-      throw new SliceCliError('Use viewportable compare for baseline comparison');
+      throw new ViewportableCliError('Use viewportable compare for baseline comparison');
     }
     if (explicitBaselineUpdate || (explicitCompare && !resolved.baselineUrl)) {
       if (loaded.config.routes || loaded.config.routeDiscovery || resolved.changedFile.length > 0) {
-        throw new SliceCliError(
+        throw new ViewportableCliError(
           'Stored baselines currently support a single page; project baselines are not yet supported',
         );
       }
       if (explicitBaselineUpdate) {
         if (resolved.baselineUrl) {
-          throw new SliceCliError('baseline update does not accept --baseline-url');
+          throw new ViewportableCliError('baseline update does not accept --baseline-url');
         }
         const directory = resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
         assertBaselineOutputSeparation(directory, resolved.out);
@@ -1361,7 +1367,7 @@ program
 
     if (resolved.baselineUrl) {
       if (resolved.changedFile.length > 0) {
-        throw new SliceCliError('--changed-file is supported only for project scans');
+        throw new ViewportableCliError('--changed-file is supported only for project scans');
       }
 
       process.exitCode = await runCompare(url, resolved.baselineUrl, resolved);
@@ -1387,7 +1393,7 @@ program
         scope,
         outDir: resolved.out,
         runRoute: (routeUrl, routeOut) =>
-          runSlice(
+          runScan(
             routeUrl,
             {
               ...resolved,
@@ -1435,25 +1441,25 @@ program
     }
 
     if (resolved.changedFile.length > 0) {
-      throw new SliceCliError(
-        '--changed-file requires routes or routeDiscovery in slice.config.json',
+      throw new ViewportableCliError(
+        '--changed-file requires routes or routeDiscovery in viewportable.config.json',
       );
     }
 
-    process.exitCode = await runSlice(url, resolved);
+    process.exitCode = await runScan(url, resolved);
   });
 
 try {
   if (subcommand === 'mcp') {
     if (subcommandArgs.length > 0) {
-      throw new SliceCliError('viewportable mcp does not accept arguments');
+      throw new ViewportableCliError('viewportable mcp does not accept arguments');
     }
     await import('./mcp.js');
   } else if (explicitBaselineUpdate) {
     program.name('viewportable baseline update');
     await program.parseAsync(subcommandArgs.slice(1), { from: 'user' });
   } else if (subcommand === 'baseline') {
-    throw new SliceCliError('Use viewportable baseline update');
+    throw new ViewportableCliError('Use viewportable baseline update');
   } else if (explicitScan || explicitCompare) {
     program.name(`viewportable ${subcommand}`);
     await program.parseAsync(subcommandArgs, { from: 'user' });

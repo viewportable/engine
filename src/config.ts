@@ -3,7 +3,9 @@ import path from 'node:path';
 import { z } from 'zod';
 import { isOriginRelativeProjectRoute } from './project-route.js';
 
-export const DEFAULT_CONFIG_FILENAME = 'slice.config.json';
+export const DEFAULT_CONFIG_FILENAME = 'viewportable.config.json';
+// Read-only compatibility for existing local configs; never generate the old filename.
+const LEGACY_CONFIG_FILENAME = 'slice.config.json';
 
 const horizontalOverflowSuppressionSchema = z.object({
   type: z.literal('horizontal-overflow'),
@@ -125,7 +127,7 @@ const routeImpactRuleSchema = z
   })
   .strict();
 
-const sliceConfigSchema = z
+const viewportableConfigSchema = z
   .object({
     url: z.url().optional(),
     baseline: z
@@ -178,10 +180,10 @@ const sliceConfigSchema = z
 export type SuppressionRule = z.infer<typeof suppressionRuleSchema>;
 export type RouteImpactRule = z.infer<typeof routeImpactRuleSchema>;
 export type RouteDiscoveryConfig = z.infer<typeof routeDiscoverySchema>;
-export type SliceConfig = z.infer<typeof sliceConfigSchema>;
+export type ViewportableConfig = z.infer<typeof viewportableConfigSchema>;
 
-export interface LoadedSliceConfig {
-  config: SliceConfig;
+export interface LoadedViewportableConfig {
+  config: ViewportableConfig;
   path: string | null;
 }
 
@@ -194,7 +196,9 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
-export async function loadSliceConfig(explicitPath?: string): Promise<LoadedSliceConfig> {
+export async function loadViewportableConfig(
+  explicitPath?: string,
+): Promise<LoadedViewportableConfig> {
   let discoveredPath = DEFAULT_CONFIG_FILENAME;
   if (!explicitPath) {
     const exists = async (filename: string): Promise<boolean> => {
@@ -206,12 +210,12 @@ export async function loadSliceConfig(explicitPath?: string): Promise<LoadedSlic
         throw error;
       }
     };
-    if (await exists('viewportable.config.json')) {
-      if (await exists(DEFAULT_CONFIG_FILENAME)) {
-        throw new Error('Multiple configuration files found; use --config explicitly');
-      }
-      discoveredPath = 'viewportable.config.json';
+    const hasCurrent = await exists(DEFAULT_CONFIG_FILENAME);
+    const hasLegacy = await exists(LEGACY_CONFIG_FILENAME);
+    if (hasCurrent && hasLegacy) {
+      throw new Error('Multiple configuration files found; use --config explicitly');
     }
+    if (hasLegacy) discoveredPath = LEGACY_CONFIG_FILENAME;
   }
   const configPath = path.resolve(explicitPath ?? discoveredPath);
   let content: string;
@@ -221,7 +225,7 @@ export async function loadSliceConfig(explicitPath?: string): Promise<LoadedSlic
   } catch (error) {
     if (!explicitPath && isEnoent(error)) {
       return {
-        config: sliceConfigSchema.parse({}),
+        config: viewportableConfigSchema.parse({}),
         path: null,
       };
     }
@@ -236,7 +240,7 @@ export async function loadSliceConfig(explicitPath?: string): Promise<LoadedSlic
     throw new Error(`Invalid JSON in Viewportable Engine config at ${configPath}`);
   }
 
-  const result = sliceConfigSchema.safeParse(parsed);
+  const result = viewportableConfigSchema.safeParse(parsed);
   if (!result.success) {
     const details = result.error.issues
       .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)

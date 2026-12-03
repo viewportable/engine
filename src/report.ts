@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { resultsSchema } from './schema.js';
-import type { SliceResults } from './types.js';
+import type { EngineResults } from './types.js';
 
-export async function writeResults(outDir: string, results: SliceResults): Promise<string> {
+export async function writeResults(outDir: string, results: EngineResults): Promise<string> {
   const validated = resultsSchema.parse(results);
   await mkdir(outDir, { recursive: true });
 
