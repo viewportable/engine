@@ -4,10 +4,19 @@ author: Viewportable
 
 inputs:
   url:
-    description: Page or candidate URL to scan
-    required: true
+    description: Page or candidate URL; defaults to config.url
+    required: false
+    default: ''
+  mode:
+    description: auto preserves legacy scan behavior; compare defaults to stored baselines; scan is explicit
+    required: false
+    default: auto
+  baseline-dir:
+    description: Optional stored baseline directory override
+    required: false
+    default: ''
   baseline-url:
-    description: Optional baseline URL; when set, run structural baseline-vs-candidate comparison
+    description: Explicit live reference URL for structural comparison
     required: false
     default: ''
   config:
@@ -96,21 +105,46 @@ runs:
       shell: bash
       env:
         VIEWPORTABLE_URL: ${{ inputs.url }}
+        VIEWPORTABLE_MODE: ${{ inputs.mode }}
+        VIEWPORTABLE_BASELINE_DIR: ${{ inputs.baseline-dir }}
         VIEWPORTABLE_BASELINE_URL: ${{ inputs.baseline-url }}
         VIEWPORTABLE_CONFIG: ${{ inputs.config }}
         VIEWPORTABLE_OUT: ${{ inputs.out }}
         VIEWPORTABLE_CHANGED_FILES: ${{ inputs.changed-files }}
       run: |
-        args=("$VIEWPORTABLE_URL" "--out" "$VIEWPORTABLE_OUT")
+        mode="$VIEWPORTABLE_MODE"
+        if [[ "$mode" == auto ]]; then
+          if [[ -n "$VIEWPORTABLE_BASELINE_URL" || -n "$VIEWPORTABLE_BASELINE_DIR" ]]; then
+            mode=compare
+          else
+            mode=scan
+          fi
+        fi
+        if [[ "$mode" != scan && "$mode" != compare ]] ||
+           [[ "$mode" == scan && ( -n "$VIEWPORTABLE_BASELINE_URL" || -n "$VIEWPORTABLE_BASELINE_DIR" ) ]] ||
+           [[ -n "$VIEWPORTABLE_BASELINE_URL" && -n "$VIEWPORTABLE_BASELINE_DIR" ]]; then
+          echo "Invalid comparison mode or conflicting baseline inputs" >&2
+          echo "exit_code=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "mode=$mode" >> "$GITHUB_OUTPUT"
+        args=("$mode" "--out=$VIEWPORTABLE_OUT")
         result_name="results.json"
-
-        if [[ -n "$VIEWPORTABLE_BASELINE_URL" ]]; then
-          args+=("--baseline-url" "$VIEWPORTABLE_BASELINE_URL")
+        if [[ "$mode" == compare ]]; then
           result_name="structural-diff.json"
+        fi
+        if [[ -n "$VIEWPORTABLE_BASELINE_URL" ]]; then
+          args+=("--baseline-url=$VIEWPORTABLE_BASELINE_URL")
+        fi
+        if [[ -n "$VIEWPORTABLE_BASELINE_DIR" ]]; then
+          args+=("--baseline-dir=$VIEWPORTABLE_BASELINE_DIR")
+        fi
+        if [[ -n "$VIEWPORTABLE_URL" ]]; then
+          args+=("$VIEWPORTABLE_URL")
         fi
 
         if [[ -n "$VIEWPORTABLE_CONFIG" ]]; then
-          args+=("--config" "$VIEWPORTABLE_CONFIG")
+          args+=("--config=$VIEWPORTABLE_CONFIG")
         fi
 
         if [[ -n "$VIEWPORTABLE_CHANGED_FILES" ]]; then
@@ -125,11 +159,15 @@ runs:
         code=$?
         set -e
 
-        if [[ -f "$VIEWPORTABLE_OUT/project-results.json" ]]; then
+        if [[ "$mode" == scan && -f "$VIEWPORTABLE_OUT/project-results.json" ]]; then
           result_name="project-results.json"
         fi
 
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        if [[ "$mode" == compare && "$code" != 0 && "$code" != 1 ]]; then
+          # Do not publish stale comparison reports after setup failures.
+          exit 0
+        fi
         echo "result_path=$VIEWPORTABLE_OUT/$result_name" >> "$GITHUB_OUTPUT"
         echo "agent_evidence_path=$VIEWPORTABLE_OUT/agent-evidence.json" >> "$GITHUB_OUTPUT"
 
@@ -156,7 +194,7 @@ runs:
 
     - name: Update GitHub Check Run
       id: check-run
-      if: ${{ always() && inputs.check-run == 'true' && inputs.baseline-url != '' }}
+      if: ${{ always() && inputs.check-run == 'true' && steps.scan.outputs.mode == 'compare' }}
       continue-on-error: true
       shell: bash
       env:
@@ -165,11 +203,12 @@ runs:
         VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
         VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
         VIEWPORTABLE_SOURCE_ROOT: ${{ inputs.source-root }}
-      run: node "$GITHUB_ACTION_PATH/scripts/github-check-run.mjs" "${{ steps.scan.outputs.result_path }}"
+        VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
+      run: node "$GITHUB_ACTION_PATH/scripts/github-check-run.mjs" "$VIEWPORTABLE_RESULT_PATH"
 
     - name: Update pull request evidence comment
       id: pr-comment
-      if: ${{ always() && inputs.pr-comment == 'true' && inputs.baseline-url != '' }}
+      if: ${{ always() && inputs.pr-comment == 'true' && steps.scan.outputs.mode == 'compare' && steps.scan.outputs.result_path != '' }}
       continue-on-error: true
       shell: bash
       env:
@@ -178,7 +217,8 @@ runs:
         VIEWPORTABLE_ENGINE_REF: ${{ github.action_ref }}
         VIEWPORTABLE_ENGINE_REPOSITORY: ${{ github.action_repository }}
         VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
-      run: node "$GITHUB_ACTION_PATH/scripts/github-pr-comment.mjs" "${{ steps.scan.outputs.result_path }}"
+        VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
+      run: node "$GITHUB_ACTION_PATH/scripts/github-pr-comment.mjs" "$VIEWPORTABLE_RESULT_PATH"
 
     - name: Enforce Viewportable Engine result
       if: ${{ always() }}
