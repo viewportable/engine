@@ -19,7 +19,9 @@ import {
   DEFAULT_BASELINE_DIRECTORY,
   runStoredCompare,
   updateStoredBaseline,
+  updateProjectStoredBaseline,
 } from './compare/stored-baseline.js';
+import { compareStoredProject } from './compare/project-stored-compare.js';
 import {
   initializeConfig,
   loadViewportableConfig,
@@ -1350,31 +1352,47 @@ program
       throw new ViewportableCliError('Use viewportable compare for baseline comparison');
     }
     if (explicitBaselineUpdate || (explicitCompare && !resolved.baselineUrl)) {
-      if (loaded.config.routes || loaded.config.routeDiscovery || resolved.changedFile.length > 0) {
+      if (loaded.config.routeDiscovery || resolved.changedFile.length > 0) {
         throw new ViewportableCliError(
-          'Stored baselines currently support a single page; project baselines are not yet supported',
+          'Stored project baselines require an explicit, complete routes list; discovery and changed-file scope are not supported',
         );
       }
+      const directory = resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
+      const captureOptions = {
+        widths: parseWidths(resolved.widths),
+        height: parsePositiveInteger(resolved.height, '--height'),
+        waitMs: parsePositiveInteger(resolved.wait, '--wait', true),
+        timeoutMs: parsePositiveInteger(resolved.timeout, '--timeout'),
+        boundary: false,
+        ...(resolved.readySelector ? { readySelector: resolved.readySelector } : {}),
+      };
       if (explicitBaselineUpdate) {
         if (resolved.baselineUrl) {
           throw new ViewportableCliError('baseline update does not accept --baseline-url');
         }
-        const directory = resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
-        assertBaselineOutputSeparation(directory, resolved.out);
-        const filename = await updateStoredBaseline(url, directory, {
-          widths: parseWidths(resolved.widths),
-          height: parsePositiveInteger(resolved.height, '--height'),
-          waitMs: parsePositiveInteger(resolved.wait, '--wait', true),
-          timeoutMs: parsePositiveInteger(resolved.timeout, '--timeout'),
-          boundary: false,
-          ...(resolved.readySelector ? { readySelector: resolved.readySelector } : {}),
-        });
+        const filename = loaded.config.routes
+          ? await updateProjectStoredBaseline(url, loaded.config.routes, directory, captureOptions)
+          : await updateStoredBaseline(url, directory, captureOptions);
         process.stdout.write(
           resolved.json
-            ? `${JSON.stringify({ baselinePath: filename })}\n`
-            : `Updated stored baseline: ${filename}\n`,
+            ? JSON.stringify({ baselinePath: filename }) + '\n'
+            : 'Updated stored baseline: ' + filename + '\n',
         );
         process.exitCode = 0;
+        return;
+      }
+      if (loaded.config.routes) {
+        const execution = await compareStoredProject(
+          directory, url, loaded.config.routes, captureOptions, resolved.out,
+        );
+        process.stdout.write(
+          resolved.json
+            ? JSON.stringify(execution.report, null, 2) + '\n'
+            : 'Project comparison: ' + execution.report.summary.routesChecked + '/' +
+              execution.report.summary.routesRequested + ' routes checked; ' +
+              execution.report.summary.findingCount + ' finding(s); exit ' + execution.exitCode + '\n',
+        );
+        process.exitCode = execution.exitCode;
         return;
       }
       process.exitCode = await runCompare(url, undefined, resolved);
@@ -1382,6 +1400,9 @@ program
     }
 
     if (resolved.baselineUrl) {
+      if (loaded.config.routes || loaded.config.routeDiscovery) {
+        throw new ViewportableCliError('Live comparison supports only a single page; use stored project baselines');
+      }
       if (resolved.changedFile.length > 0) {
         throw new ViewportableCliError('--changed-file is supported only for project scans');
       }

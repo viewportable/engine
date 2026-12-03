@@ -99,7 +99,7 @@ try {
   await writeFile(configPath, JSON.stringify({ ...config, routes: ['/'] }));
   const unsupported = await run(['compare', '--json']);
   assert.equal(unsupported.code, 2);
-  assert.match(unsupported.stderr, /single page/);
+  assert.match(unsupported.stderr, /project baseline/);
   await writeFile(configPath, JSON.stringify(config));
 
   broken = true;

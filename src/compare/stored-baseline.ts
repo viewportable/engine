@@ -240,6 +240,7 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
     path.join(directory, PROJECT_BASELINE_FILENAME),
     path.join(out, 'results.json'),
     path.join(out, 'project-results.json'),
+    path.join(out, 'project-compare-results.json'),
     path.join(out, 'structural-diff.json'),
     path.join(out, 'agent-evidence.json'),
   ]) {
@@ -384,7 +385,7 @@ export async function runProjectStoredCompare(
   baseUrl: string,
   routes: string[],
   options: StructuralCompareRunOptions,
-): Promise<Array<{ route: string; url: string; report: StructuralCompareReport }>> {
+): Promise<Array<{ route: string; url: string; report: StructuralCompareReport | null; error: string | null }>> {
   const targets = storedProjectTargets(baseUrl, routes);
   const filename = path.join(directory, PROJECT_BASELINE_FILENAME);
   const entry = existingEntry(filename);
@@ -398,12 +399,16 @@ export async function runProjectStoredCompare(
     targets,
     options,
   );
-  const results: Array<{ route: string; url: string; report: StructuralCompareReport }> = [];
+  const results: Array<{ route: string; url: string; report: StructuralCompareReport | null; error: string | null }> = [];
   for (const target of targets) {
     const baseline = baselines.get(target.key);
     if (!baseline) throw new Error('Missing validated project baseline route');
-    const report = await compareStoredBaseline(baseline, filename, target.url, options);
-    results.push({ route: target.route, url: target.url, report });
+    try {
+      const report = await compareStoredBaseline(baseline, filename, target.url, options);
+      results.push({ route: target.route, url: target.url, report, error: null });
+    } catch (error) {
+      results.push({ route: target.route, url: target.url, report: null, error: error instanceof Error ? error.message : String(error) });
+    }
   }
   return results;
 }

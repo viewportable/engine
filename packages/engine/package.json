@@ -115,6 +115,10 @@
       "types": "./dist/contracts/build-agent-evidence.d.ts",
       "import": "./dist/contracts/build-agent-evidence.js"
     },
+    "./contracts/project-compare-evidence-v1": {
+      "types": "./dist/contracts/project-compare-evidence-v1.d.ts",
+      "import": "./dist/contracts/project-compare-evidence-v1.js"
+    },
     "./contracts/project-agent-evidence-v1": {
       "types": "./dist/contracts/project-agent-evidence-v1.d.ts",
       "import": "./dist/contracts/project-agent-evidence-v1.js"

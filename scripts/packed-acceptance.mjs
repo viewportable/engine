@@ -171,6 +171,7 @@ try {
     'packed-config-acceptance.mjs',
     'mcp-protocol-acceptance.mjs',
     'stored-baseline-acceptance.mjs',
+    'project-stored-baseline-acceptance.mjs',
     'mcp-golden-agent.mjs',
   ]) {
     const output = run(
