@@ -10,6 +10,7 @@ const retired =
   /@viewportable\/slice\b|\bSLICE_[A-Z_]+\b|\b(?:SliceConfig|LoadedSliceConfig|SliceResults|SliceCliError|loadSliceConfig|runSlice)\b|\bslice\.config\.json\b|\.slice(?:\/|['"`])|\bviewportable_(?:scan|compare)\b|\bviewportable-mcp\b|\bslice-(?:action|release|results|boundary)\b/;
 const exceptions = new Map([
   ['src/config.ts', /const LEGACY_CONFIG_FILENAME/],
+  ['src/compare/stored-baseline.ts', /Historical generated paths/],
   ['scripts/github-annotations.mjs', /Exclude historical generated reports/],
   ['scripts/golden-openings.mjs', /test:slice|SLICE_|brokenSource/],
 ]);

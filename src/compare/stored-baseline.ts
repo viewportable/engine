@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -175,8 +175,37 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
     throw new Error('Baseline directory and generated output must not overlap');
   }
 
+  const generatedDirectories = ['.viewportable', '.slice', '.release']; // Historical generated paths.
+  for (const generated of generatedDirectories) {
+    if (inside(generated, directory) || inside(resolvedLocation(generated), baselineLocation)) {
+      throw new Error('Stored baselines must not live inside ignored generated output');
+    }
+  }
+  for (const folder of [directory, out]) {
+    const entry = existingEntry(folder);
+    if (entry && !entry.isDirectory()) {
+      throw new Error(`Baseline and output directories must be ordinary directories: ${folder}`);
+    }
+  }
+  const routes = path.join(out, 'routes');
+  const checkRouteArtifacts = (folder: string): void => {
+    const entry = existingEntry(folder);
+    if (!entry) return;
+    if (!entry.isDirectory()) throw new Error(`Unsafe route artifact directory: ${folder}`);
+    for (const child of readdirSync(folder)) {
+      const filename = path.join(folder, child);
+      const info = lstatSync(filename);
+      if (info.isDirectory()) checkRouteArtifacts(filename);
+      else if (!info.isFile() || info.nlink > 1) {
+        throw new Error(`Unsafe linked route artifact: ${filename}`);
+      }
+    }
+  };
+  checkRouteArtifacts(routes);
   for (const filename of [
     path.join(directory, BASELINE_FILENAME),
+    path.join(out, 'results.json'),
+    path.join(out, 'project-results.json'),
     path.join(out, 'structural-diff.json'),
     path.join(out, 'agent-evidence.json'),
   ]) {

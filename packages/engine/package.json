@@ -43,6 +43,10 @@
       "types": "./dist/boundary.d.ts",
       "import": "./dist/boundary.js"
     },
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js"
+    },
     "./capture": {
       "types": "./dist/capture.d.ts",
       "import": "./dist/capture.js"

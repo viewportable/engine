@@ -143,6 +143,7 @@ jobs:
           mkdir -p .release
           npm pack --ignore-scripts --pack-destination .release
           npm pack --workspace @viewportable/engine --ignore-scripts --pack-destination .release
+          cp dist/viewportable.config.v1.schema.json .release/
           ls -lah .release
 
       - name: Create GitHub release
@@ -152,6 +153,7 @@ jobs:
           args=(
             release create "$GITHUB_REF_NAME"
             .release/*.tgz
+            .release/viewportable.config.v1.schema.json
             --verify-tag
             --title "Viewportable Engine $GITHUB_REF_NAME"
             --generate-notes
