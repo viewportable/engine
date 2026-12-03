@@ -31,5 +31,7 @@ export async function fontEnvironmentDigest(page: Page): Promise<string> {
   if (metrics.length !== 200 || !metrics.every(Number.isFinite)) {
     throw new Error('Incomplete font environment metrics');
   }
-  return createHash('sha256').update(JSON.stringify([FONT_PROBE, metrics])).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify([FONT_PROBE, metrics]))
+    .digest('hex');
 }
