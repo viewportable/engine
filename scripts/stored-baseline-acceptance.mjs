@@ -16,14 +16,20 @@ const server = createServer((request, response) => {
   }
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html><body><main id="main"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me"></main></body></html>`,
+    `<!doctype html><html><body><main id="main" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const url = `http://127.0.0.1:${address.port}/`;
-const config = { url, widths: [375, 768], height: 667, wait: 0 };
+const config = {
+  url,
+  widths: [375, 768],
+  height: 667,
+  wait: 0,
+  readySelector: '[data-ready="private-ready-marker"]',
+};
 const configPath = join(cwd, 'viewportable.config.json');
 const baselinePath = join(cwd, 'viewportable/baselines/chromium.json');
 
@@ -64,7 +70,13 @@ try {
   const updated = await run(['baseline', 'update', '--json']);
   assert.equal(updated.code, 0, updated.stderr);
   const approved = await readFile(baselinePath, 'utf8');
-  assert.doesNotMatch(approved, /do-not-commit-me/);
+  assert.doesNotMatch(approved, /do-not-commit-me|private-(ready|attribute|placeholder)-marker/);
+  const captured = JSON.parse(approved);
+  assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v2');
+  assert.match(captured.provenance.readySelectorDigest, /^[a-f0-9]{64}$/);
+  assert.equal(captured.provenance.environment.devicePixelRatio, 1);
+  assert.ok(captured.provenance.environment.locale);
+  assert.ok(captured.provenance.environment.timezone);
   const clean = await run(['compare', '--json']);
   assert.equal(clean.code, 0, clean.stderr);
   assert.equal(JSON.parse(clean.stdout).baselineMode, 'stored');
@@ -131,6 +143,13 @@ try {
   assert.equal(provenance.code, 2);
   assert.match(provenance.stderr, /provenance differs.*browserVersion/);
   assert.equal(await readFile(baselinePath, 'utf8'), incompatibleBytes);
+
+  const wrongEnvironment = JSON.parse(approved);
+  wrongEnvironment.provenance.environment.timezone = 'incompatible-timezone';
+  await writeFile(baselinePath, JSON.stringify(wrongEnvironment));
+  const environmentMismatch = await run(['compare', '--json']);
+  assert.equal(environmentMismatch.code, 2);
+  assert.match(environmentMismatch.stderr, /provenance differs.*environment.timezone/);
 
   const incomplete = JSON.parse(approved);
   delete incomplete.surfaces[0].nodes[0].styles.transform;

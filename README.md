@@ -31,8 +31,16 @@ scope are not supported for stored project comparison.
 
 Stored mode rejects redirects away from the requested URL and overlapping or
 linked report files; it cannot claim exact boundaries between samples.
-Full rendering provenance, trusted baseline approval, a checked-in reproducible
-browser-captured fixture and V6 coverage remain follow-up work.
+New captures use baseline V2, adding browser locale, timezone, observed DPR,
+Node version and stabilization policy, and replacing the clear-text readiness
+selector with a SHA-256 digest. Legacy V1 files remain readable with their
+original, narrower checks; older readers must not be used with V2 captures.
+The committed browser fixtures exercise V1 compatibility; dynamic acceptance
+exercises V2. Hashing is not anonymization. IDs, classes and test identifiers
+remain necessary matching evidence and require review before sharing.
+Font inventory, application state and stronger redaction remain follow-up work.
+See [trusted baseline selection](docs/trusted-stored-baselines.md) for approval
+and isolation requirements. V6 coverage remains separate.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.
 This interface is not yet published to npm.
 

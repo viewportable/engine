@@ -3,7 +3,7 @@ import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { launchBrowser } from '../browser.js';
+import { launchBrowser, type BrowserRuntime } from '../browser.js';
 import { installStabilization } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
@@ -50,33 +50,66 @@ const surface = z
     nodes: z.array(node).min(1),
   })
   .strict();
-const baselineSchema = z
+const provenanceSchema = z
+  .object({
+    engine: z.literal('chromium'),
+    browserVersion: z.string().min(1),
+    os: z.string(),
+    arch: z.string(),
+    collector: z.literal('cdp-structural-v1'),
+    deviceScaleFactor: z.literal(1),
+    targetKey: z.string().regex(/^[a-f0-9]{64}$/),
+    readySelector: z.string().nullable(),
+    waitMs: z.number().int().nonnegative(),
+  })
+  .strict();
+const environmentSchema = z
+  .object({
+    nodeVersion: z.string().min(1),
+    locale: z.string().min(1),
+    timezone: z.string().min(1),
+    devicePixelRatio: z.literal(1),
+    stabilization: z.literal('fonts-ready-scroll-origin-v1'),
+  })
+  .strict();
+const provenanceV2Schema = provenanceSchema
+  .omit({ readySelector: true })
+  .extend({
+    readySelectorDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+    environment: environmentSchema,
+  })
+  .strict();
+const baselineV1Schema = z
   .object({
     schemaVersion: z.literal('viewportable.structural-baseline.v1'),
-    provenance: z
-      .object({
-        engine: z.literal('chromium'),
-        browserVersion: z.string().min(1),
-        os: z.string(),
-        arch: z.string(),
-        collector: z.literal('cdp-structural-v1'),
-        deviceScaleFactor: z.literal(1),
-        targetKey: z.string().regex(/^[a-f0-9]{64}$/),
-        readySelector: z.string().nullable(),
-        waitMs: z.number().int().nonnegative(),
-      })
-      .strict(),
+    provenance: provenanceSchema,
     surfaces: z.array(surface).min(1),
   })
   .strict();
-type Baseline = z.infer<typeof baselineSchema>;
-
-const projectBaselineSchema = z
+const baselineV2Schema = z
   .object({
-    schemaVersion: z.literal('viewportable.project-structural-baseline.v1'),
-    routes: z.array(baselineSchema).min(1),
+    schemaVersion: z.literal('viewportable.structural-baseline.v2'),
+    provenance: provenanceV2Schema,
+    surfaces: z.array(surface).min(1),
   })
   .strict();
+const baselineSchema = z.discriminatedUnion('schemaVersion', [baselineV1Schema, baselineV2Schema]);
+type Baseline = z.infer<typeof baselineSchema>;
+
+const projectBaselineSchema = z.discriminatedUnion('schemaVersion', [
+  z
+    .object({
+      schemaVersion: z.literal('viewportable.project-structural-baseline.v1'),
+      routes: z.array(baselineV1Schema).min(1),
+    })
+    .strict(),
+  z
+    .object({
+      schemaVersion: z.literal('viewportable.project-structural-baseline.v2'),
+      routes: z.array(baselineV2Schema).min(1),
+    })
+    .strict(),
+]);
 type ProjectBaseline = z.infer<typeof projectBaselineSchema>;
 
 export interface StoredProjectTarget {
@@ -118,7 +151,7 @@ function provenance(
   url: string,
   version: string,
   options: StructuralCompareRunOptions,
-): Baseline['provenance'] {
+): z.infer<typeof provenanceSchema> {
   return {
     engine: 'chromium',
     browserVersion: version,
@@ -130,6 +163,47 @@ function provenance(
     readySelector: options.readySelector ?? null,
     waitMs: options.waitMs,
   };
+}
+
+async function provenanceV2(
+  url: string,
+  runtime: BrowserRuntime,
+  options: StructuralCompareRunOptions,
+): Promise<z.infer<typeof provenanceV2Schema>> {
+  const { readySelector, ...common } = provenance(url, runtime.browser.version(), options);
+  // Read browser settings on the blank page before any candidate script can change them.
+  const browserEnvironment = await runtime.page.evaluate(() => ({
+    locale: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    devicePixelRatio: window.devicePixelRatio,
+  }));
+  return provenanceV2Schema.parse({
+    ...common,
+    readySelectorDigest:
+      readySelector === null ? null : createHash('sha256').update(readySelector).digest('hex'),
+    environment: {
+      ...browserEnvironment,
+      nodeVersion: process.version,
+      stabilization: 'fonts-ready-scroll-origin-v1',
+    },
+  });
+}
+
+export function differingProvenance(
+  expected: Record<string, unknown>,
+  actual: Record<string, unknown>,
+): string[] {
+  return Object.keys(expected).flatMap((key) => {
+    const left = expected[key];
+    const right = actual[key];
+    if (key === 'environment' && left && right) {
+      return differingProvenance(
+        left as Record<string, unknown>,
+        right as Record<string, unknown>,
+      ).map((field) => key + '.' + field);
+    }
+    return left === right ? [] : [key];
+  });
 }
 
 function minimalSurface(capture: SurfaceSnapshot<LayoutNode>): Baseline['surfaces'][number] {
@@ -296,14 +370,15 @@ function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions
 async function captureStoredBaseline(
   url: string,
   options: StructuralCompareRunOptions,
-): Promise<Baseline> {
+): Promise<z.infer<typeof baselineV2Schema>> {
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
+    const captureProvenance = await provenanceV2(url, runtime, options);
     await installStabilization(runtime.context);
     const captures = await navigateAndCapture(runtime, url, options, true);
-    const baseline = baselineSchema.parse({
-      schemaVersion: 'viewportable.structural-baseline.v1',
-      provenance: provenance(url, runtime.browser.version(), options),
+    const baseline = baselineV2Schema.parse({
+      schemaVersion: 'viewportable.structural-baseline.v2',
+      provenance: captureProvenance,
       surfaces: [...captures.values()].map(minimalSurface),
     });
     validateMatrix(baseline, options);
@@ -350,13 +425,13 @@ export async function updateProjectStoredBaseline(
   options: StructuralCompareRunOptions,
 ): Promise<string> {
   const targets = storedProjectTargets(baseUrl, routes);
-  const captures: Baseline[] = [];
+  const captures: z.infer<typeof baselineV2Schema>[] = [];
   for (const target of targets) {
     captures.push(await captureStoredBaseline(target.url, options));
   }
   // Publish once, after every route has been captured successfully.
   const baseline = projectBaselineSchema.parse({
-    schemaVersion: 'viewportable.project-structural-baseline.v1',
+    schemaVersion: 'viewportable.project-structural-baseline.v2',
     routes: captures.sort((a, b) => a.provenance.targetKey.localeCompare(b.provenance.targetKey)),
   });
   return writeBaselineFile(directory, PROJECT_BASELINE_FILENAME, baseline);
@@ -457,11 +532,11 @@ async function compareStoredBaseline(
   }
   const runtime = await launchBrowser({ width: options.widths[0] ?? 320, height: options.height });
   try {
-    const actual = provenance(candidateUrl, runtime.browser.version(), options);
-    const differences = Object.keys(actual).filter(
-      (key) =>
-        actual[key as keyof typeof actual] !== baseline.provenance[key as keyof typeof actual],
-    );
+    const actual =
+      baseline.schemaVersion === 'viewportable.structural-baseline.v2'
+        ? await provenanceV2(candidateUrl, runtime, options)
+        : provenance(candidateUrl, runtime.browser.version(), options);
+    const differences = differingProvenance(baseline.provenance, actual);
     if (differences.length > 0) {
       throw new Error(
         `Stored baseline provenance differs (${differences.join(', ')}); capture and compare in a matching environment`,

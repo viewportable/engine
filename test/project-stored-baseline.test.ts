@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  differingProvenance,
   storedProjectTargets,
   validateProjectStoredBaseline,
 } from '../src/compare/stored-baseline.js';
@@ -86,5 +87,24 @@ describe('stored project baseline manifest', () => {
     expect(() =>
       validateProjectStoredBaseline(manifest, targets, { ...options, widths: [390, 768] }),
     ).toThrow('viewport matrix differs');
+  });
+});
+
+describe('stored baseline provenance', () => {
+  it('compares nested environment fields by value and identifies mismatches', () => {
+    const expected = { browserVersion: '1', environment: { locale: 'en-US', timezone: 'UTC' } };
+    const actual = { browserVersion: '1', environment: { timezone: 'UTC', locale: 'en-US' } };
+    expect(differingProvenance(expected, actual)).toEqual([]);
+    expect(
+      differingProvenance(expected, {
+        ...actual,
+        environment: { ...actual.environment, timezone: 'Europe/Helsinki' },
+      }),
+    ).toEqual(['environment.timezone']);
+    expect(differingProvenance(expected, { browserVersion: '1' })).toEqual(['environment']);
+  });
+
+  it('does not require V2 fields when comparing a legacy V1 baseline', () => {
+    expect(differingProvenance({ browserVersion: '1' }, { browserVersion: '1' })).toEqual([]);
   });
 });
