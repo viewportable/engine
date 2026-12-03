@@ -60,7 +60,7 @@ export function createViewportableMcpServer({
     },
     {
       instructions:
-        'Use scan for one rendered application state or a bounded project route set from viewportable.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use compare to compare baseline and candidate versions. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
+        'Use scan for one rendered application state or a bounded project route set from viewportable.config.json, including explicit routes, repo route files, same-origin sitemaps, and explicit Next.js production manifests; use compare against a stored baseline by default, or supply baselineUrl for live comparison. Stored comparison reports sampled widths only. Treat exitCode 1 as product evidence, not a tool failure; exitCode 2 is scanner/setup failure. Per-route finding.repair remains the canonical auto-repair eligibility decision; do not infer repairability from source fields independently.',
     },
   );
 
@@ -95,10 +95,15 @@ export function createViewportableMcpServer({
     {
       title: 'Compare responsive UI',
       description:
-        'Run the same deterministic structural comparison used by the CLI and GitHub Action against baseline and candidate URLs. Returns introduced canonical findings and retains the full structural report.',
+        'Compare the candidate against an approved stored baseline by default, or an explicit live baseline URL. Stored mode reports sampled widths only. Returns introduced findings and retains the full report.',
       inputSchema: z.object({
-        baselineUrl: z.string().url().describe('Reference application URL'),
-        candidateUrl: z.string().url().describe('Candidate application URL'),
+        baselineUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe('Explicit live reference application URL'),
+        candidateUrl: z.string().url().optional().describe('Candidate URL; defaults to config.url'),
+        baselineDir: z.string().min(1).optional().describe('Stored baseline directory override'),
         ...commonShape,
       }),
       outputSchema,
@@ -110,6 +115,7 @@ export function createViewportableMcpServer({
     },
     async ({ baselineUrl, candidateUrl, ...options }) => {
       const execution = await run({
+        mode: 'compare',
         baselineUrl,
         candidateUrl,
         options,

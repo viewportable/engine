@@ -354,6 +354,119 @@ jobs:
           }
           NODE
 
+      - name: Prepare isolated stored-baseline test fixture
+        run: |
+          mkdir -p .viewportable/action-stored-fixture
+          node scripts/stored-action-fixture.mjs 4174 > /tmp/viewportable-stored-reference.log 2>&1 &
+          reference=$!
+          trap 'kill "$reference" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
+            sleep 0.2
+          done
+          # Generate a test fixture only, never update an approved project baseline in CI.
+          node dist/cli.mjs baseline update http://127.0.0.1:4174/ --widths 390,768 --height 900 --wait 0 --baseline-dir viewportable/test-baselines --json
+          sha256sum viewportable/test-baselines/chromium.json > .viewportable/action-stored-fixture/baseline.sha256
+          kill "$reference"
+          wait "$reference" || true
+          trap - EXIT
+          touch .viewportable/action-stored-fixture/broken
+          node scripts/stored-action-fixture.mjs 4175 .viewportable/action-stored-fixture/broken > /tmp/viewportable-stored-candidate.log 2>&1 &
+          echo $! > /tmp/viewportable-stored-candidate.pid
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4175/ >/dev/null; then break; fi
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:4175/ >/dev/null
+          if curl -fsS --max-time 1 http://127.0.0.1:4174/; then exit 1; fi
+          echo '{"configVersion":1,"url":"http://127.0.0.1:4175/","widths":[390,768],"height":900,"wait":0,"baseline":{"directory":"viewportable/test-baselines"}}' > .viewportable/action-stored-fixture/config.json
+
+      - name: GitHub Action stored baseline regression
+        id: stored-red
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-stored-fixture/config.json
+          out: .viewportable/action-stored-red
+          artifact-name: viewportable-action-stored-red
+          install-browser: 'false'
+
+      - name: Verify stored regression and repair fixture
+        env:
+          CODE: ${{ steps.stored-red.outputs.exit_code }}
+          OUTCOME: ${{ steps.stored-red.outcome }}
+        run: |
+          test "$CODE" = 1
+          test "$OUTCOME" = failure
+          sha256sum -c .viewportable/action-stored-fixture/baseline.sha256
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('.viewportable/action-stored-red/structural-diff.json'));
+          const evidence = JSON.parse(readFileSync('.viewportable/action-stored-red/agent-evidence.json'));
+          assert.equal(report.baselineMode, 'stored');
+          assert.equal(report.summary.boundaryProbes, 0);
+          assert.equal(report.summary.viewportsChecked, 2);
+          assert.ok(report.findings.some(f => f.type === 'disappearance' && f.exactRange === null));
+          assert.equal(evidence.exitCode, 1);
+          NODE
+          rm .viewportable/action-stored-fixture/broken
+
+      - name: GitHub Action stored baseline repaired
+        id: stored-green
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-stored-fixture/config.json
+          out: .viewportable/action-stored-green
+          artifact-name: viewportable-action-stored-green
+          install-browser: 'false'
+
+      - name: Verify stored repair
+        env:
+          CODE: ${{ steps.stored-green.outputs.exit_code }}
+        run: |
+          test "$CODE" = 0
+          sha256sum -c .viewportable/action-stored-fixture/baseline.sha256
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('.viewportable/action-stored-green/structural-diff.json'));
+          assert.equal(report.baselineMode, 'stored');
+          assert.equal(report.summary.introducedChanges, 0);
+          NODE
+
+      - name: GitHub Action missing baseline
+        id: stored-missing
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          config: .viewportable/action-stored-fixture/config.json
+          baseline-dir: viewportable/nonexistent-baseline
+          out: .viewportable/action-stored-red
+          artifact-name: viewportable-action-stored-missing
+          install-browser: 'false'
+
+      - name: Verify missing baseline fails closed without stale report
+        env:
+          CODE: ${{ steps.stored-missing.outputs.exit_code }}
+          OUTCOME: ${{ steps.stored-missing.outcome }}
+          REPORT: ${{ steps.stored-missing.outputs.result_path }}
+        run: |
+          test "$CODE" = 2
+          test "$OUTCOME" = failure
+          test -z "$REPORT"
+          sha256sum -c .viewportable/action-stored-fixture/baseline.sha256
+
+      - name: Stop stored-baseline candidate fixture
+        if: ${{ always() }}
+        run: |
+          if [[ -f /tmp/viewportable-stored-candidate.pid ]]; then
+            kill "$(cat /tmp/viewportable-stored-candidate.pid)" 2>/dev/null || true
+          fi
+
       - name: Stop GitHub Action fixture server
         if: ${{ always() }}
         run: |

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
@@ -45,6 +47,48 @@ const server = createServer((request, response) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const url = 'http://127.0.0.1:' + server.address().port;
 const options = { widths: [390], height: 900, waitMs: 0, boundary: false };
+const baselineDir = await mkdtemp(join(tmpdir(), 'viewportable-stored-protocol-'));
+const config = join(baselineDir, 'candidate.json');
+const storedOptions = { ...options, baselineDir };
+let approved;
+if (!missingBrowser) {
+  const reference = createServer((_request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(
+      '<!doctype html><html><body><main id="main"><div id="wide" style="width:100px">Wide</div><button id="checkout">Checkout</button></main></body></html>',
+    );
+  });
+  await new Promise((done) => reference.listen(0, '127.0.0.1', done));
+  try {
+    const referenceUrl = 'http://127.0.0.1:' + reference.address().port + '/';
+    await promisify(execFile)(
+      process.execPath,
+      [
+        cli,
+        'baseline',
+        'update',
+        referenceUrl,
+        '--baseline-dir',
+        baselineDir,
+        '--widths',
+        '390',
+        '--height',
+        '900',
+        '--wait',
+        '0',
+        '--json',
+      ],
+      { env, timeout: 30_000 },
+    );
+    approved = await readFile(join(baselineDir, 'chromium.json'), 'utf8');
+  } finally {
+    await new Promise((done) => reference.close(done));
+  }
+  await writeFile(
+    config,
+    JSON.stringify({ configVersion: 1, url: url + '/', widths: [390], height: 900, wait: 0 }),
+  );
+}
 const calls = missingBrowser
   ? [
       { name: 'scan', arguments: { url, ...options }, exitCode: 2 },
@@ -61,6 +105,28 @@ const calls = missingBrowser
         name: 'compare',
         arguments: { baselineUrl: url, candidateUrl: url, ...options },
         exitCode: 0,
+      },
+      {
+        name: 'compare',
+        arguments: { config, ...storedOptions },
+        exitCode: 1,
+        stored: true,
+      },
+      {
+        name: 'compare',
+        arguments: {
+          candidateUrl: url + '/',
+          ...storedOptions,
+          baselineDir: join(baselineDir, 'missing'),
+        },
+        exitCode: 2,
+        error: /baseline update/,
+      },
+      {
+        name: 'compare',
+        arguments: { candidateUrl: url + '/', ...storedOptions, widths: [390, 768] },
+        exitCode: 2,
+        error: /viewport matrix/,
       },
     ];
 const child = spawn(process.execPath, [cli, 'mcp'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -112,7 +178,15 @@ try {
           assert.equal(result.exitCode, expected, line);
           assert.equal(message.result.isError === true, expected === 2);
           assert.equal(result.outcome, ['clean', 'findings', 'infra_failure'][expected]);
-          if (expected === 2) assert.match(result.error, /viewportable install chromium/);
+          const call = calls[step - 2];
+          if (expected === 2) {
+            assert.match(result.error, call.error ?? /viewportable install chromium/);
+          }
+          if (call.stored) {
+            assert.equal(result.mode, 'compare');
+            assert.ok(result.findings.some((finding) => finding.type === 'disappearance'));
+            assert.ok(result.findings.every((finding) => finding.exactRange == null));
+          }
         }
         step += 1;
         if (step === 1) {
@@ -140,6 +214,7 @@ try {
     });
   });
   if (!missingBrowser) {
+    assert.equal(await readFile(join(baselineDir, 'chromium.json'), 'utf8'), approved);
     // Keep the in-process HTTP fixture responsive while the CLI navigates.
     const scan = await promisify(execFile)(
       process.execPath,
@@ -169,4 +244,5 @@ try {
   lines.close();
   if (child.exitCode === null && child.signalCode === null) child.kill();
   await new Promise((done) => server.close(done));
+  await rm(baselineDir, { recursive: true, force: true });
 }

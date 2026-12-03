@@ -19,6 +19,7 @@ export interface EngineMcpOptions {
   boundary?: boolean;
   readySelector?: string;
   config?: string;
+  baselineDir?: string;
   outBase?: string;
   changedFiles?: string[];
 }
@@ -41,6 +42,7 @@ function appendCommonArgs(args: string[], options: EngineMcpOptions): void {
   if (options.boundary === false) args.push('--no-boundary');
   if (options.readySelector) args.push('--ready-selector', options.readySelector);
   if (options.config) args.push('--config', options.config);
+  if (options.baselineDir) args.push('--baseline-dir', options.baselineDir);
   for (const changedFile of options.changedFiles ?? []) {
     args.push('--changed-file', changedFile);
   }
@@ -49,15 +51,19 @@ function appendCommonArgs(args: string[], options: EngineMcpOptions): void {
 export function buildEngineArgs({
   candidateUrl,
   baselineUrl,
+  mode = baselineUrl ? 'compare' : 'scan',
   outDir,
   options,
 }: {
-  candidateUrl: string;
+  candidateUrl?: string;
   baselineUrl?: string;
+  mode?: 'scan' | 'compare';
   outDir: string;
   options: EngineMcpOptions;
 }): string[] {
-  const args = [cliPath(), candidateUrl, '--out', outDir];
+  const args = [cliPath(), mode];
+  if (candidateUrl) args.push(candidateUrl);
+  args.push('--out', outDir);
 
   if (baselineUrl) args.push('--baseline-url', baselineUrl);
   appendCommonArgs(args, options);
@@ -79,18 +85,19 @@ function outcome(exitCode: number): EngineMcpRun['outcome'] {
 export async function runEngineForMcp({
   candidateUrl,
   baselineUrl,
+  mode = baselineUrl ? 'compare' : 'scan',
   options = {},
   spawnImpl = spawn,
 }: {
-  candidateUrl: string;
+  candidateUrl?: string;
   baselineUrl?: string;
+  mode?: 'scan' | 'compare';
   options?: EngineMcpOptions;
   spawnImpl?: typeof spawn;
 }): Promise<EngineMcpRun> {
-  const mode = baselineUrl ? 'compare' : 'scan';
   const outDir = await createOutDir(options.outBase ?? '.viewportable/mcp', mode);
-  const defaultResultName = baselineUrl ? 'structural-diff.json' : 'results.json';
-  const args = buildEngineArgs({ candidateUrl, baselineUrl, outDir, options });
+  const defaultResultName = mode === 'compare' ? 'structural-diff.json' : 'results.json';
+  const args = buildEngineArgs({ candidateUrl, baselineUrl, mode, outDir, options });
 
   const child = spawnImpl(process.execPath, args, {
     cwd: process.cwd(),
@@ -116,7 +123,7 @@ export async function runEngineForMcp({
   });
 
   let reportPath = join(outDir, defaultResultName);
-  if (!baselineUrl) {
+  if (mode === 'scan') {
     try {
       await readFile(join(outDir, 'project-results.json'), 'utf8');
       reportPath = join(outDir, 'project-results.json');

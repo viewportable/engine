@@ -38,9 +38,30 @@ describe('Viewportable MCP runner', () => {
       properties: {
         baselineUrl: { type: 'string' },
         candidateUrl: { type: 'string' },
+        baselineDir: { type: 'string' },
       },
-      required: expect.arrayContaining(['baselineUrl', 'candidateUrl']),
     });
+  });
+
+  it('allows stored compare with a candidate URL from config', () => {
+    const schema = createViewportableMcpServer().toolInputSchemaJson('compare');
+    if (!schema) throw new Error('Missing compare tool input schema');
+    expect(schema.required ?? []).not.toContain('baselineUrl');
+    expect(schema.required ?? []).not.toContain('candidateUrl');
+    const args = buildEngineArgs({
+      mode: 'compare',
+      outDir: '/tmp/evidence',
+      options: { config: 'viewportable.config.json', baselineDir: 'approved' },
+    });
+    expect(args.slice(1)).toEqual([
+      'compare',
+      '--out',
+      '/tmp/evidence',
+      '--config',
+      'viewportable.config.json',
+      '--baseline-dir',
+      'approved',
+    ]);
   });
 
   it('builds scan CLI arguments from the MCP contract', () => {
@@ -60,6 +81,7 @@ describe('Viewportable MCP runner', () => {
     });
 
     expect(args.slice(1)).toEqual([
+      'scan',
       'http://127.0.0.1:3000',
       '--out',
       '/tmp/evidence',
@@ -92,6 +114,7 @@ describe('Viewportable MCP runner', () => {
     });
 
     expect(args.slice(1)).toEqual([
+      'compare',
       'http://127.0.0.1:3001',
       '--out',
       '/tmp/evidence',
