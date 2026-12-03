@@ -75,7 +75,10 @@ const environmentSchema = z
 const provenanceV2Schema = provenanceSchema
   .omit({ readySelector: true })
   .extend({
-    readySelectorDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+    readySelectorDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
     environment: environmentSchema,
   })
   .strict();
