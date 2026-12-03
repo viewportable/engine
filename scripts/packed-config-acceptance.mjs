@@ -30,13 +30,16 @@ try {
   run(['init'], 2);
 
   // A trusted config importing the public helper must normalize just like JSON.
-  await writeFile(ts, [
-    "import { defineConfig } from 'viewportable/config';",
-    "import { writeFileSync } from 'node:fs';",
-    "writeFileSync('config-executed', 'yes');",
-    "export default defineConfig({ configVersion: 1, widths: [390] });",
-    '',
-  ].join('\n'));
+  await writeFile(
+    ts,
+    [
+      "import { defineConfig } from 'viewportable/config';",
+      "import { writeFileSync } from 'node:fs';",
+      "writeFileSync('config-executed', 'yes');",
+      'export default defineConfig({ configVersion: 1, widths: [390] });',
+      '',
+    ].join('\n'),
+  );
   const args = ['scan', 'http://127.0.0.1:1', '--out', 'viewportable/baselines'];
   assert.match(run(args, 2).stderr, /Multiple configuration/);
   assert.match(run([...args, '--config', ts], 2).stderr, /TypeScript configuration is executable/);
@@ -47,9 +50,17 @@ try {
 
   await writeFile(json, JSON.stringify({ configVersion: 2 }));
   assert.match(run([...args, '--config', json], 2).stderr, /supported versions: 1/);
-  await writeFile(json, JSON.stringify({ configVersion: 1, baseline: { directory: '.viewportable/baselines' } }));
-  assert.match(run(['scan', 'http://127.0.0.1:1', '--config', json, '--out', 'separate-output'], 2).stderr, /ignored generated output/);
-  process.stdout.write('Packed config: schema, init, JSON-only safety, TS import, versions and paths PASS\n');
+  await writeFile(
+    json,
+    JSON.stringify({ configVersion: 1, baseline: { directory: '.viewportable/baselines' } }),
+  );
+  assert.match(
+    run(['scan', 'http://127.0.0.1:1', '--config', json, '--out', 'separate-output'], 2).stderr,
+    /ignored generated output/,
+  );
+  process.stdout.write(
+    'Packed config: schema, init, JSON-only safety, TS import, versions and paths PASS\n',
+  );
 } finally {
   for (const file of [json, ts, 'config-executed']) await rm(file, { force: true });
 }

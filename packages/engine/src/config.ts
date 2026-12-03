@@ -6,29 +6,37 @@ export const CONFIG_VERSION = 1;
 export const CONFIG_SCHEMA_URL =
   'https://github.com/viewportable/engine/releases/download/v0.1.0-rc.1/viewportable.config.v1.schema.json';
 
-const horizontalOverflowSuppressionSchema = z.object({
-  type: z.literal('horizontal-overflow'),
-  selector: z.string().min(1),
-  side: z.enum(['right', 'left']).optional(),
-}).strict();
+const horizontalOverflowSuppressionSchema = z
+  .object({
+    type: z.literal('horizontal-overflow'),
+    selector: z.string().min(1),
+    side: z.enum(['right', 'left']).optional(),
+  })
+  .strict();
 
-const fixedElementCollisionSuppressionSchema = z.object({
-  type: z.literal('fixed-element-collision'),
-  selector: z.string().min(1),
-  otherSelector: z.string().min(1),
-}).strict();
+const fixedElementCollisionSuppressionSchema = z
+  .object({
+    type: z.literal('fixed-element-collision'),
+    selector: z.string().min(1),
+    otherSelector: z.string().min(1),
+  })
+  .strict();
 
-const fixedContentOcclusionSuppressionSchema = z.object({
-  type: z.literal('fixed-content-occlusion'),
-  selector: z.string().min(1),
-  targetSelector: z.string().min(1),
-}).strict();
+const fixedContentOcclusionSuppressionSchema = z
+  .object({
+    type: z.literal('fixed-content-occlusion'),
+    selector: z.string().min(1),
+    targetSelector: z.string().min(1),
+  })
+  .strict();
 
-const wrappingSuppressionSchema = z.object({
-  type: z.literal('wrapping'),
-  selector: z.string().min(1),
-  parentSelector: z.string().min(1).optional(),
-}).strict();
+const wrappingSuppressionSchema = z
+  .object({
+    type: z.literal('wrapping'),
+    selector: z.string().min(1),
+    parentSelector: z.string().min(1).optional(),
+  })
+  .strict();
 
 export const suppressionRuleSchema = z.discriminatedUnion('type', [
   horizontalOverflowSuppressionSchema,

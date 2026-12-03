@@ -72,13 +72,17 @@ export async function loadViewportableConfig(
   let parsed: unknown;
   if (configPath.endsWith('.ts')) {
     if (!options.allowTypeScript) {
-      throw new Error('TypeScript configuration is executable code; use JSON or explicitly pass --allow-ts-config for trusted local code');
+      throw new Error(
+        'TypeScript configuration is executable code; use JSON or explicitly pass --allow-ts-config for trusted local code',
+      );
     }
     try {
       const module = await import(pathToFileURL(configPath).href);
       parsed = module.default;
     } catch (error) {
-      throw new Error(`Could not load trusted TypeScript config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Could not load trusted TypeScript config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   } else if (configPath.endsWith('.json')) {
     let content: string;
@@ -99,6 +103,8 @@ export async function loadViewportableConfig(
   try {
     return { config: validateConfig(parsed), path: configPath };
   } catch (error) {
-    throw new Error(`Invalid Viewportable Engine config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `Invalid Viewportable Engine config at ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }

@@ -1288,7 +1288,10 @@ const explicitBaselineUpdate = subcommand === 'baseline' && subcommandArgs[0] ==
 program
   .name('viewportable')
   .description('Deterministic responsive QA for coding agents')
-  .addHelpText('after', '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium, init')
+  .addHelpText(
+    'after',
+    '\nCommands: scan, compare, baseline update, mcp, doctor, install chromium, init',
+  )
   .argument(
     explicitCompare || explicitBaselineUpdate ? '[url]' : '<url>',
     'candidate URL (or config.url)',
@@ -1317,10 +1320,7 @@ program
   .option('--baseline-url <url>', 'explicit live-to-live comparison instead of a stored baseline')
   .option('--baseline-dir <dir>', 'stored baseline directory (default viewportable/baselines)')
   .option('--ready-selector <selector>', 'require a visible selector before scanning')
-  .option(
-    '--config <path>',
-    'project config path; discovers JSON, TypeScript or legacy config',
-  )
+  .option('--config <path>', 'project config path; discovers JSON, TypeScript or legacy config')
   .option('--allow-ts-config', 'execute trusted local TypeScript configuration')
   .option(
     '--changed-file <path>',
@@ -1335,7 +1335,10 @@ program
     });
     const resolved = resolveRunOptions(command, options, loaded.config);
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
-    assertBaselineOutputSeparation(resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY, resolved.out);
+    assertBaselineOutputSeparation(
+      resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY,
+      resolved.out,
+    );
     const url = urlArg ?? loaded.config.url;
     if (!url) {
       throw new ViewportableCliError(

@@ -175,7 +175,10 @@ export function assertBaselineOutputSeparation(directory: string, out: string): 
     throw new Error('Baseline directory and generated output must not overlap');
   }
 
-  if (inside('.viewportable', directory) || inside(resolvedLocation('.viewportable'), baselineLocation)) {
+  if (
+    inside('.viewportable', directory) ||
+    inside(resolvedLocation('.viewportable'), baselineLocation)
+  ) {
     throw new Error('Stored baselines must not live inside ignored generated output');
   }
   for (const folder of [directory, out]) {
