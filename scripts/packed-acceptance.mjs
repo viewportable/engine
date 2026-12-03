@@ -102,6 +102,15 @@ try {
   );
   assert.equal(installed.dependencies['@viewportable/engine'], engine.version);
   assert.equal(installedEngine.version, engine.version);
+  const playwright = JSON.parse(
+    await readFile(join(cliProject, 'node_modules/playwright/package.json'), 'utf8'),
+  );
+  const workspacePlaywright = JSON.parse(
+    await readFile(join(root, 'node_modules/playwright/package.json'), 'utf8'),
+  );
+  assert.equal(installed.dependencies.playwright, workspacePlaywright.version);
+  assert.equal(playwright.version, workspacePlaywright.version);
+  process.stdout.write(`Packed CLI uses locked Playwright ${playwright.version}\n`);
   const executable = await realpath(join(cliProject, 'node_modules/.bin/viewportable'));
   assert.equal(executable, join(cliRoot, 'dist/cli.mjs'));
   assert.match(run(executable, ['--help'], cliProject), /viewportable/);

@@ -173,7 +173,7 @@ The PR body keeps links to both the red and green workflow/check evidence so the
 
 ## Local package development
 
-The private workspace contains the root `viewportable` CLI and `packages/engine` (`@viewportable/engine`). Their versions must match exactly. Engine analysis and injected CDP capture do not need a browser installation; CLI scans use Playwright. Install Chromium explicitly before browser acceptance.
+The private workspace contains the root `viewportable` CLI and `packages/engine` (`@viewportable/engine`). Their versions must match exactly. The CLI pins the tested Playwright version so a clean install uses the same Chromium revision as CI. Engine analysis and injected CDP capture do not need a browser installation; CLI scans use Playwright. Install Chromium explicitly before browser acceptance.
 
 ```bash
 npm ci
