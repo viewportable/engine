@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const cli = resolve('dist/cli.mjs');
+const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
 let broken = false;
 const server = createServer((request, response) => {

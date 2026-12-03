@@ -15,9 +15,7 @@
   "bin": {
     "viewportable": "./dist/cli.mjs"
   },
-  "files": [
-    "dist"
-  ],
+  "files": ["dist"],
   "type": "module",
   "scripts": {
     "build": "npm run build:engine && tsdown",
@@ -29,7 +27,7 @@
     "test": "npm run build && vitest run",
     "test:unit": "vitest run test/boundary.test.ts test/detector.test.ts test/engine-api.test.ts test/overflow.test.ts test/fixed-collision.test.ts test/fixed-occlusion.test.ts test/grouping.test.ts test/rows.test.ts test/intervals.test.ts test/containment.test.ts test/node-match.test.ts test/structural-diff.test.ts test/structural-ranges.test.ts test/structural-findings.test.ts test/structural-boundaries.test.ts test/element-protrusion.test.ts test/small-range-overlap.test.ts test/wrapping.test.ts test/diagnose.test.ts test/selector.test.ts test/suppress.test.ts test/config-project-routes.test.ts test/nextjs-route-manifest.test.ts test/route-discovery.test.ts test/changed-scope.test.ts test/project-scan.test.ts test/demo-server.test.mjs test/github-summary.test.mjs test/github-pr-comment.test.mjs test/github-check-run.test.mjs test/github-app.test.mjs test/github-repair-policy.test.mjs test/agent-evidence-contract.test.ts test/agent-evidence-v2.test.ts test/agent-evidence-v3.test.ts test/agent-evidence-v4.test.ts test/agent-evidence-v5.test.ts test/agent-evidence-output.test.ts test/css-source-map.test.ts test/mcp-runner.test.ts test/redecheck-oracle.test.mjs",
     "test:integration": "vitest run test/integration.test.ts",
-    "validate:package": "node scripts/validate-package.mjs && npm pack --dry-run --ignore-scripts",
+    "validate:package": "node scripts/validate-package.mjs && npm pack --dry-run --ignore-scripts && npm pack --workspace @viewportable/engine --dry-run --ignore-scripts",
     "check:fast": "npm run fmt:check && npm run lint && npm run typecheck && npm run test:unit && npm run build && npm run validate:package && npm run validate:release:current",
     "smoke": "node scripts/lab.mjs",
     "lab": "npm run check:fast && npm run test:integration && npm run smoke",
@@ -54,7 +52,8 @@
     "acceptance:scan-repair-coverage": "node scripts/scan-agent-repair-coverage-matrix.mjs",
     "acceptance:github-app-v5-result": "node scripts/github-app-v5-result-acceptance.mjs",
     "build:engine": "npm run build --workspace @viewportable/engine",
-    "pretest:unit": "npm run build:engine"
+    "pretest:unit": "npm run build:engine",
+    "acceptance:packed": "node scripts/packed-acceptance.mjs"
   },
   "dependencies": {
     "@viewportable/engine": "0.1.0-rc.1",
@@ -77,7 +76,5 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "workspaces": [
-    "packages/engine"
-  ]
+  "workspaces": ["packages/engine"]
 }

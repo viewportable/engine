@@ -62,6 +62,9 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Packed independent package acceptance
+        run: npm run acceptance:packed
+
       - name: Integration tests
         run: npm run test:integration
 
@@ -139,6 +142,7 @@ jobs:
           rm -rf .release
           mkdir -p .release
           npm pack --ignore-scripts --pack-destination .release
+          npm pack --workspace @viewportable/engine --ignore-scripts --pack-destination .release
           ls -lah .release
 
       - name: Create GitHub release

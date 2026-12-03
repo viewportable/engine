@@ -44,6 +44,7 @@ if (process.env.VIEWPORTABLE_PREFLIGHT_SKIP_BROWSER_INSTALL !== '1') {
   await checked('Ensure Playwright Chromium', 'npx', ['playwright', 'install', 'chromium']);
 }
 
+await checked('Packed package acceptance', 'npm', ['run', 'acceptance:packed']);
 await checked('Browser integration tests', 'npm', ['run', 'test:integration']);
 await checked('Built CLI smoke', 'npm', ['run', 'smoke']);
 await checked('Built-in broken/fixed demo', 'npm', ['run', 'demo']);

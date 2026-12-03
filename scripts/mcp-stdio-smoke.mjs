@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
-const cli = resolve('dist/cli.mjs');
+const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const env = { ...process.env, NO_COLOR: '1' };
 
 for (const command of ['scan', 'compare']) {
@@ -89,5 +89,5 @@ async function verifyStdio(args) {
 }
 
 await verifyStdio([cli, 'mcp']);
-await verifyStdio([resolve('dist/mcp.mjs')]);
+await verifyStdio([resolve(dirname(cli), 'mcp.mjs')]);
 process.stdout.write('CLI help and both MCP stdio entry points OK\n');
