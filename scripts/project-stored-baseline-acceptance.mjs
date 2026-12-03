@@ -22,7 +22,7 @@ function fixture() {
     response.setHeader('content-type', 'text/html');
     const hidden = broken && request.url === '/checkout';
     response.end(
-      '<!doctype html><html><body><main><button id="action" style="display:' +
+      '<!doctype html><html data-viewportable-state="synthetic-project"><body><main><button id="action" style="display:' +
         (hidden ? 'none' : 'block') +
         '">Action</button></main></body></html>',
     );
@@ -57,11 +57,15 @@ try {
     widths: [390, 768],
     height: 900,
     wait: 0,
+    baseline: { directory: 'viewportable/baselines', state: 'synthetic-project' },
   };
   await writeFile(configPath, JSON.stringify(config));
   await run(['baseline', 'update', '--json'], 0);
   const approved = await readFile(baselinePath, 'utf8');
-  assert.equal(JSON.parse(approved).routes.length, 2);
+  const manifest = JSON.parse(approved);
+  assert.equal(manifest.routes.length, 2);
+  assert.ok(manifest.routes.every((route) => /^[a-f0-9]{64}$/.test(route.provenance.stateDigest)));
+  assert.doesNotMatch(approved, /synthetic-project/);
   unavailable = true;
   await run(['baseline', 'update', '--json'], 2);
   assert.equal(await readFile(baselinePath, 'utf8'), approved);

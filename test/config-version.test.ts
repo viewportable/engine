@@ -18,6 +18,14 @@ describe('versioned config', () => {
     ).toThrow('ignore.0');
   });
 
+  it('validates explicit baseline state labels without accepting arbitrary state data', () => {
+    const baseline = { directory: 'viewportable/baselines', state: 'checkout-empty-v1' };
+    expect(validateConfig({ baseline }).baseline).toEqual(baseline);
+    expect(() => validateConfig({ baseline: { ...baseline, state: 'token=secret' } })).toThrow(
+      'baseline.state',
+    );
+  });
+
   it('refuses a linked gitignore before creating a configuration', async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'viewportable-config-link-'));
     try {

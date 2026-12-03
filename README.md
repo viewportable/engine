@@ -43,7 +43,15 @@ on a blank Chromium page before navigation, using fixed synthetic text across
 four font families, two weights and five writing-system samples. A mismatch
 fails closed. This is a bounded rendering probe, not a complete font inventory:
 it does not attest to every installed font or application-loaded web fonts.
-Application state and stronger redaction remain follow-up work.
+For stored comparison, optional `baseline.state` is a non-secret synthetic
+state label (for example `checkout-empty-v1`). The application must expose
+the matching `data-viewportable-state` attribute on its HTML element at every
+sample. A missing or changed marker fails closed; only the label digest is
+stored. With no state configured, the capture makes no application-state claim.
+A V1 baseline cannot be used for an explicitly state-bound comparison. This
+does not authenticate the application, provision sessions or verify database
+contents. Use separately controlled fixtures and trusted configuration.
+Full state orchestration and stronger identifier redaction remain follow-up work.
 See [trusted baseline selection](docs/trusted-stored-baselines.md) for approval
 and isolation requirements. V6 coverage remains separate.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.

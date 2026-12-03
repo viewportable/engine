@@ -83,6 +83,10 @@ const provenanceV2Schema = provenanceSchema
       .regex(/^[a-f0-9]{64}$/)
       .nullable(),
     environment: environmentSchema,
+    stateDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
   })
   .strict();
 const baselineV1Schema = z
@@ -187,6 +191,10 @@ async function provenanceV2(
     ...common,
     readySelectorDigest:
       readySelector === null ? null : createHash('sha256').update(readySelector).digest('hex'),
+    stateDigest:
+      options.baselineState === undefined
+        ? null
+        : createHash('sha256').update(options.baselineState).digest('hex'),
     environment: {
       ...browserEnvironment,
       nodeVersion: process.version,
@@ -346,6 +354,9 @@ async function readBaseline(directory: string): Promise<Baseline> {
 }
 
 function validateMatrix(baseline: Baseline, options: StructuralCompareRunOptions): void {
+  if (baseline.schemaVersion === 'viewportable.structural-baseline.v1' && options.baselineState) {
+    throw new Error('V1 baseline does not attest application state; update on an approved revision');
+  }
   const widths = baseline.surfaces.map((capture) => capture.viewport.width);
   if (
     widths.length !== options.widths.length ||

@@ -95,6 +95,7 @@ interface CliOptions {
 
 interface RunOptions extends CliOptions {
   suppressions: SuppressionRule[];
+  baselineState?: string;
 }
 
 interface BoundaryDisplay {
@@ -204,6 +205,7 @@ function resolveRunOptions(
       config.readySelector,
     ),
     suppressions: config.ignore,
+    ...(config.baseline?.state ? { baselineState: config.baseline.state } : {}),
   };
 }
 
@@ -998,6 +1000,7 @@ async function runCompare(
     timeoutMs,
     boundary: options.boundary,
     ...(options.readySelector ? { readySelector: options.readySelector } : {}),
+    ...(options.baselineState ? { baselineState: options.baselineState } : {}),
   };
   const directory = options.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
   if (!baselineUrl) assertBaselineOutputSeparation(directory, options.out);
@@ -1348,6 +1351,9 @@ program
       );
     }
 
+    if (resolved.baselineState && !explicitBaselineUpdate && (!explicitCompare || resolved.baselineUrl)) {
+      throw new ViewportableCliError('baseline.state is supported only by stored baseline commands');
+    }
     if (explicitScan && resolved.baselineUrl) {
       throw new ViewportableCliError('Use viewportable compare for baseline comparison');
     }
@@ -1365,6 +1371,7 @@ program
         timeoutMs: parsePositiveInteger(resolved.timeout, '--timeout'),
         boundary: false,
         ...(resolved.readySelector ? { readySelector: resolved.readySelector } : {}),
+        ...(resolved.baselineState ? { baselineState: resolved.baselineState } : {}),
       };
       if (explicitBaselineUpdate) {
         if (resolved.baselineUrl) {

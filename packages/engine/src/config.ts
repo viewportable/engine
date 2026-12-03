@@ -140,7 +140,13 @@ export const viewportableConfigSchema = z
     $schema: z.string().min(1).optional(),
     url: z.url().optional(),
     baseline: z
-      .object({ directory: z.string().min(1) })
+      .object({
+        directory: z.string().min(1),
+        state: z
+          .string()
+          .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/)
+          .optional(),
+      })
       .strict()
       .optional(),
     widths: z.array(z.number().int().positive()).min(1).optional(),

@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
 let broken = false;
+let wrongState = false;
 const server = createServer((request, response) => {
   if (request.url === '/redirect') {
     response.writeHead(302, { location: '/' });
@@ -16,7 +17,7 @@ const server = createServer((request, response) => {
   }
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html><body><main id="main" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
+    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><body><main id="main" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -29,6 +30,7 @@ const config = {
   height: 667,
   wait: 0,
   readySelector: '[data-ready="private-ready-marker"]',
+  baseline: { directory: 'viewportable/baselines', state: 'synthetic-state' },
 };
 const configPath = join(cwd, 'viewportable.config.json');
 const baselinePath = join(cwd, 'viewportable/baselines/chromium.json');
@@ -73,6 +75,8 @@ try {
   assert.doesNotMatch(approved, /do-not-commit-me|private-(ready|attribute|placeholder)-marker/);
   const captured = JSON.parse(approved);
   assert.equal(captured.schemaVersion, 'viewportable.structural-baseline.v2');
+  assert.match(captured.provenance.stateDigest, /^[a-f0-9]{64}$/);
+  assert.doesNotMatch(approved, /synthetic-state/);
   assert.match(captured.provenance.readySelectorDigest, /^[a-f0-9]{64}$/);
   assert.equal(captured.provenance.environment.devicePixelRatio, 1);
   assert.ok(captured.provenance.environment.locale);
@@ -86,9 +90,24 @@ try {
   const storedReport = JSON.parse(await readFile(reportPath, 'utf8'));
   assert.equal(storedReport.baselineMode, 'stored');
 
+  wrongState = true;
+  const stateMismatch = await run(['compare', '--json']);
+  assert.equal(stateMismatch.code, 2);
+  assert.match(stateMismatch.stderr, /application state marker/);
+  const stateUpdate = await run(['baseline', 'update', '--json']);
+  assert.equal(stateUpdate.code, 2);
+  assert.equal(await readFile(baselinePath, 'utf8'), approved);
+  wrongState = false;
+
+  await writeFile(configPath, JSON.stringify({ ...config, baseline: { ...config.baseline, state: 'other-state' } }));
+  const declarationMismatch = await run(['compare', '--json']);
+  assert.equal(declarationMismatch.code, 2);
+  assert.match(declarationMismatch.stderr, /provenance differs.*stateDigest/);
+  await writeFile(configPath, JSON.stringify({ ...config, baseline: { directory: config.baseline.directory } }));
   const live = await run(['compare', '--baseline-url', url, '--json']);
   assert.equal(live.code, 0, live.stderr);
   assert.notEqual(JSON.parse(live.stdout).baselineMode, 'stored');
+  await writeFile(configPath, JSON.stringify(config));
 
   const overlap = await run(['compare', '--out', 'viewportable/baselines', '--json']);
   assert.equal(overlap.code, 2);
