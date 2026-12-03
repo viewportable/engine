@@ -150,7 +150,9 @@ try {
   const ready = JSON.parse(run(executable, ['doctor', '--json'], cliProject, emptyCacheEnv));
   assert.equal(ready.ready, true);
   assert.match(ready.version, /^\d+\./);
-  process.stdout.write('Packed doctor: empty cache, no hidden downloads, explicit remediation OK\n');
+  process.stdout.write(
+    'Packed doctor: empty cache, no hidden downloads, explicit remediation OK\n',
+  );
 
   for (const script of [
     'mcp-stdio-smoke.mjs',
