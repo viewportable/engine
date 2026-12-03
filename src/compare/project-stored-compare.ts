@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   PROJECT_COMPARE_EVIDENCE_VERSION,
@@ -20,9 +20,12 @@ export async function compareStoredProject(
 ) {
   const startedAt = Date.now();
   const results = await runProjectStoredCompare(directory, baseUrl, routes, options);
+  const routesRoot = path.join(outDir, 'routes');
+  await mkdir(routesRoot, { recursive: true });
+  const routesDirectory = await mkdtemp(path.join(routesRoot, 'compare-'));
   const entries = [];
   for (const [index, result] of results.entries()) {
-    const routeOut = path.join(outDir, 'routes', String(index + 1).padStart(3, '0'));
+    const routeOut = path.join(routesDirectory, String(index + 1).padStart(3, '0'));
     const reportPath = path.join(routeOut, 'structural-diff.json');
     const exitCode = result.report ? (result.report.summary.introducedChanges > 0 ? 1 : 0) : 2;
     if (result.report) await writeStructuralCompareReport(routeOut, result.report);
@@ -75,6 +78,7 @@ export async function compareStoredProject(
     mode: 'project-compare',
     baselineMode: 'stored',
     baseUrl,
+    routesDirectory,
     timestamp: new Date().toISOString(),
     summary,
     routes: entries.map((entry) => ({

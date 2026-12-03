@@ -90,11 +90,29 @@ if (!missingBrowser) {
       { env, timeout: 30_000 },
     );
     approved = await readFile(join(baselineDir, 'chromium.json'), 'utf8');
-    const project = { configVersion: 1, url: referenceUrl, routes: ['/', '/checkout'], widths: [390], height: 900, wait: 0 };
+    const project = {
+      configVersion: 1,
+      url: referenceUrl,
+      routes: ['/', '/checkout'],
+      widths: [390],
+      height: 900,
+      wait: 0,
+    };
     await writeFile(projectConfig, JSON.stringify(project));
-    await promisify(execFile)(process.execPath, [
-      cli, 'baseline', 'update', '--config', projectConfig, '--baseline-dir', baselineDir, '--json',
-    ], { env, timeout: 60_000 });
+    await promisify(execFile)(
+      process.execPath,
+      [
+        cli,
+        'baseline',
+        'update',
+        '--config',
+        projectConfig,
+        '--baseline-dir',
+        baselineDir,
+        '--json',
+      ],
+      { env, timeout: 60_000 },
+    );
     approvedProject = await readFile(join(baselineDir, 'chromium.project.json'), 'utf8');
     await writeFile(projectConfig, JSON.stringify({ ...project, url }));
   } finally {
@@ -227,7 +245,11 @@ try {
             assert.equal(result.summary.findingRoutes, expected === 0 ? 0 : expected === 2 ? 1 : 2);
             assert.equal(result.summary.infraFailureRoutes, expected === 2 ? 1 : 0);
             assert.ok(result.routes.every((route) => route.evidence.mode === 'compare'));
-            assert.ok(result.routes.flatMap((route) => route.evidence.findings).every((finding) => finding.exactRange == null));
+            assert.ok(
+              result.routes
+                .flatMap((route) => route.evidence.findings)
+                .every((finding) => finding.exactRange == null),
+            );
             if (call.nextState) projectState = call.nextState;
           }
           if (call.stored) {
@@ -263,8 +285,13 @@ try {
   });
   if (!missingBrowser) {
     assert.equal(await readFile(join(baselineDir, 'chromium.json'), 'utf8'), approved);
-    assert.equal(await readFile(join(baselineDir, 'chromium.project.json'), 'utf8'), approvedProject);
-    process.stdout.write('Packed raw MCP project comparison: red, partial failure, green and immutable baseline PASS\n');
+    assert.equal(
+      await readFile(join(baselineDir, 'chromium.project.json'), 'utf8'),
+      approvedProject,
+    );
+    process.stdout.write(
+      'Packed raw MCP project comparison: red, partial failure, green and immutable baseline PASS\n',
+    );
     // Keep the in-process HTTP fixture responsive while the CLI navigates.
     const scan = await promisify(execFile)(
       process.execPath,

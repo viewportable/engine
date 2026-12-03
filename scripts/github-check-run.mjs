@@ -1,3 +1,4 @@
+import { renderProjectCompare } from './github-project-compare.mjs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { buildSourceAnnotations } from './github-annotations.mjs';
@@ -28,6 +29,7 @@ export function checkConclusion(exitCode) {
 }
 
 export function renderCheckOutput(report, exitCode, agentEvidence = null) {
+  if (report?.mode === 'project-compare') return renderProjectCompare(report);
   const findings = Array.isArray(report?.findings) ? report.findings : [];
   const repairPolicies = canonicalRepairPolicies(agentEvidence);
   const repairCounts = repairPolicyCounts(agentEvidence);

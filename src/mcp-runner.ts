@@ -30,7 +30,10 @@ export interface EngineMcpOptions {
 
 export type { EngineMcpRun } from '@viewportable/engine/execution';
 
-export type CanonicalMcpResult = AgentEvidenceV5 | ProjectAgentEvidenceV1 | ProjectCompareEvidenceV1;
+export type CanonicalMcpResult =
+  | AgentEvidenceV5
+  | ProjectAgentEvidenceV1
+  | ProjectCompareEvidenceV1;
 
 function cliPath(): string {
   return fileURLToPath(new URL('./cli.mjs', import.meta.url));
@@ -127,7 +130,8 @@ export async function runEngineForMcp({
   });
 
   let reportPath = join(outDir, defaultResultName);
-  const projectResultName = mode === 'scan' ? 'project-results.json' : 'project-compare-results.json';
+  const projectResultName =
+    mode === 'scan' ? 'project-results.json' : 'project-compare-results.json';
   try {
     await readFile(join(outDir, projectResultName), 'utf8');
     reportPath = join(outDir, projectResultName);
@@ -167,12 +171,15 @@ export function canonicalMcpResult(run: EngineMcpRun): CanonicalMcpResult {
     run.mode === 'compare' &&
     projectCompare.data.exitCode === run.exitCode &&
     run.report?.mode === 'project-compare'
-  ) return projectCompare.data;
+  )
+    return projectCompare.data;
 
   if (
     run.report?.mode === 'project-compare' ||
-    (run.agentEvidence && typeof run.agentEvidence === 'object' &&
-      'mode' in run.agentEvidence && run.agentEvidence.mode === 'project-compare')
+    (run.agentEvidence &&
+      typeof run.agentEvidence === 'object' &&
+      'mode' in run.agentEvidence &&
+      run.agentEvidence.mode === 'project-compare')
   ) {
     return buildCanonicalAgentEvidenceV5({
       ...run,

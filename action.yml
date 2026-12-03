@@ -57,10 +57,10 @@ outputs:
     description: Engine CLI exit code (0 clean, 1 findings, 2 scanner/setup failure)
     value: ${{ steps.scan.outputs.exit_code }}
   result_path:
-    description: Path to results.json, structural-diff.json, or project-results.json
+    description: Path to results.json, structural-diff.json, project-results.json, or project-compare-results.json
     value: ${{ steps.scan.outputs.result_path }}
   agent_evidence_path:
-    description: Path to canonical agent evidence (V5 for single-route runs or project envelope for project scans)
+    description: Path to canonical agent evidence (V5 for single-route runs or project envelope for project scans or comparisons)
     value: ${{ steps.scan.outputs.agent_evidence_path }}
   artifact_url:
     description: URL of the uploaded Viewportable Engine artifact when available
@@ -139,10 +139,6 @@ runs:
         if [[ -n "$VIEWPORTABLE_BASELINE_DIR" ]]; then
           args+=("--baseline-dir=$VIEWPORTABLE_BASELINE_DIR")
         fi
-        if [[ -n "$VIEWPORTABLE_URL" ]]; then
-          args+=("$VIEWPORTABLE_URL")
-        fi
-
         if [[ -n "$VIEWPORTABLE_CONFIG" ]]; then
           args+=("--config=$VIEWPORTABLE_CONFIG")
         fi
@@ -154,20 +150,35 @@ runs:
           done <<< "$VIEWPORTABLE_CHANGED_FILES"
         fi
 
+        if [[ "$mode" == compare ]]; then
+          args+=(--json)
+        fi
+        if [[ -n "$VIEWPORTABLE_URL" ]]; then
+          args+=(-- "$VIEWPORTABLE_URL")
+        fi
+
+        if [[ "$mode" == compare ]]; then
+          fresh=$(mktemp)
+          trap 'rm -f "$fresh"' EXIT
+          set +e
+          node "$GITHUB_ACTION_PATH/dist/cli.mjs" "${args[@]}" > "$fresh"
+          code=$?
+          set -e
+          # Only publish a report emitted by this invocation, including partial project failures.
+          node "$GITHUB_ACTION_PATH/scripts/action-compare-outputs.mjs" "$fresh" "$VIEWPORTABLE_OUT" "$code"
+          exit 0
+        fi
+
         set +e
         node "$GITHUB_ACTION_PATH/dist/cli.mjs" "${args[@]}"
         code=$?
         set -e
 
-        if [[ "$mode" == scan && -f "$VIEWPORTABLE_OUT/project-results.json" ]]; then
+        if [[ -f "$VIEWPORTABLE_OUT/project-results.json" ]]; then
           result_name="project-results.json"
+          echo "routes_path=$VIEWPORTABLE_OUT/routes" >> "$GITHUB_OUTPUT"
         fi
-
         echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-        if [[ "$mode" == compare && "$code" != 0 && "$code" != 1 ]]; then
-          # Do not publish stale comparison reports after setup failures.
-          exit 0
-        fi
         echo "result_path=$VIEWPORTABLE_OUT/$result_name" >> "$GITHUB_OUTPUT"
         echo "agent_evidence_path=$VIEWPORTABLE_OUT/agent-evidence.json" >> "$GITHUB_OUTPUT"
 
@@ -188,7 +199,7 @@ runs:
         path: |
           ${{ steps.scan.outputs.result_path }}
           ${{ steps.scan.outputs.agent_evidence_path }}
-          ${{ inputs.out }}/routes
+          ${{ steps.scan.outputs.routes_path }}
         if-no-files-found: ignore
         include-hidden-files: true
 

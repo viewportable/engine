@@ -1,3 +1,4 @@
+import { renderProjectCompare } from './github-project-compare.mjs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import {
@@ -409,6 +410,9 @@ function renderScanGitHubSummary(results, agentEvidence = null) {
 }
 
 export function renderGitHubSummary(results, agentEvidence = null) {
+  if (results?.mode === 'project-compare') {
+    return '## Viewportable Engine project comparison\n\n' + renderProjectCompare(results).summary + '\n';
+  }
   if (isProjectScanReport(results)) {
     return renderProjectGitHubSummary(results, agentEvidence);
   }
