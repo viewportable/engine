@@ -411,7 +411,9 @@ function renderScanGitHubSummary(results, agentEvidence = null) {
 
 export function renderGitHubSummary(results, agentEvidence = null) {
   if (results?.mode === 'project-compare') {
-    return '## Viewportable Engine project comparison\n\n' + renderProjectCompare(results).summary + '\n';
+    return (
+      '## Viewportable Engine project comparison\n\n' + renderProjectCompare(results).summary + '\n'
+    );
   }
   if (isProjectScanReport(results)) {
     return renderProjectGitHubSummary(results, agentEvidence);

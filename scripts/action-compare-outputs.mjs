@@ -10,7 +10,10 @@ try {
   const fresh = JSON.parse(await readFile(freshPath, 'utf8'));
   const project = fresh.mode === 'project-compare';
   assert.ok(code === 0 || code === 1 || (project && code === 2));
-  const reportPath = path.join(outDir, project ? 'project-compare-results.json' : 'structural-diff.json');
+  const reportPath = path.join(
+    outDir,
+    project ? 'project-compare-results.json' : 'structural-diff.json',
+  );
   const evidencePath = path.join(outDir, 'agent-evidence.json');
   assert.deepEqual(JSON.parse(await readFile(reportPath, 'utf8')), fresh);
   const evidence = JSON.parse(await readFile(evidencePath, 'utf8'));

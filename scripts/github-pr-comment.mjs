@@ -79,8 +79,14 @@ export function stateText(state) {
 
 export function renderPullRequestComment(report, metadata = {}, agentEvidence = null) {
   if (report?.mode === 'project-compare') {
-    const lines = [PR_COMMENT_MARKER, '## Viewportable Engine project comparison', '', renderProjectCompare(report).summary];
-    if (metadata.artifactUrl) lines.push('', '[Open project comparison artifacts](' + metadata.artifactUrl + ')');
+    const lines = [
+      PR_COMMENT_MARKER,
+      '## Viewportable Engine project comparison',
+      '',
+      renderProjectCompare(report).summary,
+    ];
+    if (metadata.artifactUrl)
+      lines.push('', '[Open project comparison artifacts](' + metadata.artifactUrl + ')');
     return lines.join('\n');
   }
   const findings = Array.isArray(report.findings) ? report.findings : [];
