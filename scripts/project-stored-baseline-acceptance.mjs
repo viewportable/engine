@@ -63,7 +63,13 @@ try {
   await run(['baseline', 'update', '--json'], 0);
   const approved = await readFile(baselinePath, 'utf8');
   const manifest = JSON.parse(approved);
+  assert.equal(manifest.schemaVersion, 'viewportable.project-structural-baseline.v3');
   assert.equal(manifest.routes.length, 2);
+  assert.ok(
+    manifest.routes.every(
+      (route) => route.schemaVersion === 'viewportable.structural-baseline.v3',
+    ),
+  );
   assert.ok(manifest.routes.every((route) => /^[a-f0-9]{64}$/.test(route.provenance.stateDigest)));
   assert.doesNotMatch(approved, /synthetic-project/);
   unavailable = true;

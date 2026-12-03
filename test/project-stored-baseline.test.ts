@@ -58,6 +58,37 @@ describe('stored project baseline manifest', () => {
     expect(new Set(queries.map((target) => target.key)).size).toBe(2);
   });
 
+  it('accepts V2 manifests and rejects mixed-version or unredacted V3 manifests', () => {
+    const routes = manifest.routes.map((route) => {
+      const { readySelector, ...common } = route.provenance;
+      return {
+        ...route,
+        schemaVersion: 'viewportable.structural-baseline.v2',
+        provenance: {
+          ...common,
+          readySelectorDigest: readySelector,
+          stateDigest: null,
+          environment: {
+            nodeVersion: 'v24.0.0',
+            locale: 'en-US',
+            timezone: 'UTC',
+            devicePixelRatio: 1,
+            stabilization: 'fonts-ready-scroll-origin-v1',
+            fontProbe: 'generic-font-metrics-v1',
+            fontMetricsDigest: 'a'.repeat(64),
+          },
+        },
+      };
+    });
+    const v2 = { schemaVersion: 'viewportable.project-structural-baseline.v2', routes };
+    expect(validateProjectStoredBaseline(v2, targets, options).size).toBe(2);
+    expect(() =>
+      validateProjectStoredBaseline({ ...v2, routes: manifest.routes }, targets, options),
+    ).toThrow();
+    const v3 = { ...v2, schemaVersion: 'viewportable.project-structural-baseline.v3' };
+    expect(() => validateProjectStoredBaseline(v3, targets, options)).toThrow();
+  });
+
   it('rejects ambiguous normalized and cross-origin routes', () => {
     expect(() => storedProjectTargets('http://localhost', ['/a/../', '/'])).toThrow('Duplicate');
     expect(() => storedProjectTargets('http://localhost', ['//example.com'])).toThrow(

@@ -9,6 +9,7 @@ const cli = resolve(process.argv[2] ?? 'dist/cli.mjs');
 const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
 let broken = false;
 let wrongState = false;
+let protruding = false;
 const server = createServer((request, response) => {
   if (request.url === '/redirect') {
     response.writeHead(302, { location: '/' });
@@ -17,7 +18,7 @@ const server = createServer((request, response) => {
   }
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"></main></body></html>`,
+    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><head><style>#probe { width: ${protruding ? 300 : 40}px; } #probe-parent { width: 100px; }</style></head><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"><div id="probe-parent"><div id="probe">Probe</div></div></main></body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -98,6 +99,21 @@ try {
   const reportPath = join(cwd, '.viewportable/structural-diff.json');
   const storedReport = JSON.parse(await readFile(reportPath, 'utf8'));
   assert.equal(storedReport.baselineMode, 'stored');
+
+  protruding = true;
+  const sourceRun = await run(['compare', '--json']);
+  assert.equal(sourceRun.code, 1, sourceRun.stderr);
+  const sourceReport = JSON.parse(sourceRun.stdout);
+  assert.ok(
+    sourceReport.findings.some(
+      (finding) =>
+        finding.type === 'protrusion' &&
+        /^sha256:[a-f0-9]{64}$/.test(finding.subject.key) &&
+        finding.source !== null,
+    ),
+    'Redacted semantic keys must resolve to live candidate CSS source evidence',
+  );
+  protruding = false;
 
   wrongState = true;
   const stateMismatch = await run(['compare', '--json']);
@@ -196,6 +212,13 @@ try {
   assert.equal(fontMismatch.code, 2);
   assert.match(fontMismatch.stderr, /provenance differs.*environment.fontMetricsDigest/);
   assert.equal(await readFile(baselinePath, 'utf8'), wrongFontBytes);
+
+  const leaked = JSON.parse(approved);
+  leaked.surfaces[0].nodes[0].attributes.id = 'unexpected-raw-identifier';
+  await writeFile(baselinePath, JSON.stringify(leaked));
+  const rawIdentifier = await run(['compare', '--json']);
+  assert.equal(rawIdentifier.code, 2);
+  assert.match(rawIdentifier.stderr, /Cannot read stored baseline/);
 
   const incomplete = JSON.parse(approved);
   delete incomplete.surfaces[0].nodes[0].styles.transform;

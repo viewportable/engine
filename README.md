@@ -42,7 +42,7 @@ the same algorithm; findings use digest keys while source attribution resolves
 against the live candidate. Reports can still contain sensitive CSS selectors,
 URLs and source evidence. Hashing is not anonymization: low-entropy identifiers
 can be guessed, and tag names and geometry remain visible. Review before sharing.
-The committed fixtures exercise V1; dynamic acceptance exercises V3.
+The committed fixtures exercise V1; schema tests exercise V2 and dynamic browser acceptance exercises V3.
 V2 and V3 require a versioned SHA-256 digest of generic-font metrics measured
 on a blank Chromium page before navigation, using fixed synthetic text across
 four font families, two weights and five writing-system samples. A mismatch

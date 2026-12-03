@@ -19,6 +19,6 @@ Use `single` instead of `project` for a single-page baseline. The extractor acce
 - Keep the runner, Git object database, extractor, CLI, config and outputs under trusted control. Pin dependencies and Action revisions. The helper cannot enforce repository protection or determine who approved a SHA.
 - Use minimal read permissions for comparison. Do not use a privileged pull_request_target workflow to execute PR code. Keep any privileged publication isolated and validate evidence.
 - Intentional baseline changes require a separate reviewed approval workflow. Never refresh automatically to make a failing candidate pass.
-- The SHA-256 digest is integrity evidence, not a signature. Stronger capture provenance, attestations and redaction are separate work.
+- The SHA-256 digest is integrity evidence, not a signature. V3 minimizes raw DOM identifiers but does not anonymize captures or reports. Cryptographic approval attestations and stronger privacy controls remain separate work.
 
 This is a reference workflow building block, not a new CLI contract or a guarantee that arbitrary candidate-controlled CI is trusted.
