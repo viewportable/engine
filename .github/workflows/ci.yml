@@ -357,19 +357,9 @@ jobs:
       - name: Prepare isolated stored-baseline test fixture
         run: |
           mkdir -p .viewportable/action-stored-fixture
-          node scripts/stored-action-fixture.mjs 4174 > /tmp/viewportable-stored-reference.log 2>&1 &
-          reference=$!
-          trap 'kill "$reference" 2>/dev/null || true' EXIT
-          for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
-            sleep 0.2
-          done
-          # Generate a test fixture only, never update an approved project baseline in CI.
-          node dist/cli.mjs baseline update http://127.0.0.1:4174/ --widths 390,768 --height 900 --wait 0 --baseline-dir viewportable/test-baselines --json
+          # Use the committed browser capture; do not start the reference app.
+          sha256sum -c viewportable/test-baseline-fixtures.sha256
           sha256sum viewportable/test-baselines/chromium.json > .viewportable/action-stored-fixture/baseline.sha256
-          kill "$reference"
-          wait "$reference" || true
-          trap - EXIT
           touch .viewportable/action-stored-fixture/broken
           node scripts/stored-action-fixture.mjs 4175 .viewportable/action-stored-fixture/broken > /tmp/viewportable-stored-candidate.log 2>&1 &
           echo $! > /tmp/viewportable-stored-candidate.pid
@@ -470,20 +460,10 @@ jobs:
       - name: Prepare multi-route stored Action fixture
         run: |
           mkdir -p .viewportable/action-project-fixture
-          node scripts/stored-action-fixture.mjs 4176 > /tmp/viewportable-project-reference.log 2>&1 &
-          reference=$!
-          trap 'kill "$reference" 2>/dev/null || true' EXIT
-          for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:4176/ >/dev/null; then break; fi
-            sleep 0.2
-          done
-          echo '{"configVersion":1,"url":"http://127.0.0.1:4176/","routes":["/","/settings"],"widths":[390,768],"height":900,"wait":0,"baseline":{"directory":"viewportable/project-test-baselines"}}' > .viewportable/action-project-fixture/config.json
-          # Synthetic acceptance fixture, not a production baseline refresh.
-          node dist/cli.mjs baseline update --config .viewportable/action-project-fixture/config.json --json
+          # Use the committed project manifest; do not start the reference app.
+          sha256sum -c viewportable/test-baseline-fixtures.sha256
           sha256sum viewportable/project-test-baselines/chromium.project.json > .viewportable/action-project-fixture/baseline.sha256
-          kill "$reference"
-          wait "$reference" || true
-          trap - EXIT
+          echo '{"configVersion":1,"url":"http://127.0.0.1:4177/","routes":["/","/settings"],"widths":[390,768],"height":900,"wait":0,"baseline":{"directory":"viewportable/project-test-baselines"}}' > .viewportable/action-project-fixture/config.json
           touch .viewportable/action-project-fixture/broken
           node scripts/stored-action-fixture.mjs 4177 .viewportable/action-project-fixture/broken .viewportable/action-project-fixture/unavailable > /tmp/viewportable-project-candidate.log 2>&1 &
           echo $! > /tmp/viewportable-project-candidate.pid
@@ -493,26 +473,6 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4177/ >/dev/null
           if curl -fsS --max-time 1 http://127.0.0.1:4176/; then exit 1; fi
-          sed -i 's/4176/4177/' .viewportable/action-project-fixture/config.json
-
-      # Bootstrap only: these files come from the synthetic local fixture, not customer data.
-      - name: Export browser-captured baseline fixtures
-        run: |
-          for file in viewportable/test-baselines/chromium.json viewportable/project-test-baselines/chromium.project.json; do
-            sha256sum "$file"
-            printf 'BASELINE_FIXTURE_BEGIN %s\n' "$file"
-            cat "$file"
-            printf 'BASELINE_FIXTURE_END %s\n' "$file"
-          done
-
-      - name: Upload browser-captured baseline fixtures
-        uses: actions/upload-artifact@v7
-        with:
-          name: viewportable-browser-captured-baselines
-          path: |
-            viewportable/test-baselines/chromium.json
-            viewportable/project-test-baselines/chromium.project.json
-          if-no-files-found: error
 
       - name: GitHub Action project baseline regression
         id: project-red
@@ -641,6 +601,11 @@ jobs:
           test -z "$EVIDENCE"
           test -z "$ARTIFACT"
           sha256sum -c .viewportable/action-project-fixture/baseline.sha256
+
+      - name: Verify committed baseline fixtures unchanged
+        run: |
+          sha256sum -c viewportable/test-baseline-fixtures.sha256
+          git diff --exit-code HEAD -- viewportable/test-baselines viewportable/project-test-baselines viewportable/test-baseline-fixtures.sha256
 
       - name: Stop project candidate fixture
         if: ${{ always() }}
