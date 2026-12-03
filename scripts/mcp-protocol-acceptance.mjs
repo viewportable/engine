@@ -47,28 +47,47 @@ const server = createServer((request, response) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const url = 'http://127.0.0.1:' + server.address().port;
 const options = { widths: [390], height: 900, waitMs: 0, boundary: false };
-const baselineDir = await mkdtemp(join(tmpdir(), 'viewportable-mcp-baseline-'));
+const baselineDir = await mkdtemp(join(tmpdir(), 'viewportable-stored-protocol-'));
 const config = join(baselineDir, 'candidate.json');
 const storedOptions = { ...options, baselineDir };
 let approved;
 if (!missingBrowser) {
   const reference = createServer((_request, response) => {
     response.setHeader('content-type', 'text/html');
-    response.end('<!doctype html><html><body><main id="main"><div id="wide" style="width:100px">Wide</div><button id="checkout">Checkout</button></main></body></html>');
+    response.end(
+      '<!doctype html><html><body><main id="main"><div id="wide" style="width:100px">Wide</div><button id="checkout">Checkout</button></main></body></html>',
+    );
   });
   await new Promise((done) => reference.listen(0, '127.0.0.1', done));
   try {
     const referenceUrl = 'http://127.0.0.1:' + reference.address().port + '/';
     await promisify(execFile)(
       process.execPath,
-      [cli, 'baseline', 'update', referenceUrl, '--baseline-dir', baselineDir, '--widths', '390', '--height', '900', '--wait', '0', '--json'],
+      [
+        cli,
+        'baseline',
+        'update',
+        referenceUrl,
+        '--baseline-dir',
+        baselineDir,
+        '--widths',
+        '390',
+        '--height',
+        '900',
+        '--wait',
+        '0',
+        '--json',
+      ],
       { env, timeout: 30_000 },
     );
     approved = await readFile(join(baselineDir, 'chromium.json'), 'utf8');
   } finally {
     await new Promise((done) => reference.close(done));
   }
-  await writeFile(config, JSON.stringify({ configVersion: 1, url: url + '/', widths: [390], height: 900, wait: 0 }));
+  await writeFile(
+    config,
+    JSON.stringify({ configVersion: 1, url: url + '/', widths: [390], height: 900, wait: 0 }),
+  );
 }
 const calls = missingBrowser
   ? [
@@ -95,7 +114,11 @@ const calls = missingBrowser
       },
       {
         name: 'compare',
-        arguments: { candidateUrl: url + '/', ...storedOptions, baselineDir: join(baselineDir, 'missing') },
+        arguments: {
+          candidateUrl: url + '/',
+          ...storedOptions,
+          baselineDir: join(baselineDir, 'missing'),
+        },
         exitCode: 2,
         error: /baseline update/,
       },

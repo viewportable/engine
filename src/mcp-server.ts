@@ -97,7 +97,11 @@ export function createViewportableMcpServer({
       description:
         'Compare the candidate against an approved stored baseline by default, or an explicit live baseline URL. Stored mode reports sampled widths only. Returns introduced findings and retains the full report.',
       inputSchema: z.object({
-        baselineUrl: z.string().url().optional().describe('Explicit live reference application URL'),
+        baselineUrl: z
+          .string()
+          .url()
+          .optional()
+          .describe('Explicit live reference application URL'),
         candidateUrl: z.string().url().optional().describe('Candidate URL; defaults to config.url'),
         baselineDir: z.string().min(1).optional().describe('Stored baseline directory override'),
         ...commonShape,
