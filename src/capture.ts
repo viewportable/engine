@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright';
+import type { CdpNodeTreeSnapshot, CdpSnapshotTransport } from './cdp-transport.js';
 import type { SurfaceSnapshot } from './surface.js';
 import type { LayoutNode, Viewport } from './types.js';
 
@@ -21,14 +21,6 @@ const COMPUTED_STYLES = [
   'flex-wrap',
 ] as const;
 
-interface NodeTreeSnapshot {
-  parentIndex?: number[];
-  backendNodeId?: number[];
-  nodeType?: number[];
-  nodeName?: number[];
-  attributes?: number[][];
-}
-
 function decodeAttributes(
   encoded: number[] | undefined,
   strings: string[],
@@ -47,7 +39,7 @@ function decodeAttributes(
   return attributes;
 }
 
-function computeNthChildren(nodes: NodeTreeSnapshot): Map<number, number> {
+function computeNthChildren(nodes: CdpNodeTreeSnapshot): Map<number, number> {
   const positions = new Map<number, number>();
   const countsByParent = new Map<number, number>();
 
@@ -81,7 +73,7 @@ function nearestCapturedParentIndex(
   return -1;
 }
 
-export async function captureLayout(cdp: CDPSession): Promise<LayoutNode[]> {
+export async function captureLayout(cdp: CdpSnapshotTransport): Promise<LayoutNode[]> {
   const snapshot = await cdp.send('DOMSnapshot.captureSnapshot', {
     computedStyles: [...COMPUTED_STYLES],
     includeDOMRects: true,
@@ -145,7 +137,7 @@ export async function captureLayout(cdp: CDPSession): Promise<LayoutNode[]> {
 }
 
 export async function captureBrowserSurface(
-  cdp: CDPSession,
+  cdp: CdpSnapshotTransport,
   viewport: Viewport,
 ): Promise<SurfaceSnapshot<LayoutNode>> {
   const nodes = await captureLayout(cdp);
