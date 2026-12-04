@@ -2,8 +2,15 @@ import type { StructuralFinding } from './compare/findings.js';
 import type { StructuralDiff } from './compare/structural-diff.js';
 import { EvaluationPlan } from './evaluation-plan.js';
 import type { SurfaceCapability } from './surface.js';
+import type { UnavailableReason } from './scan-evaluation.js';
 
 export const COMPARE_CHECKS = ['overlap', 'protrusion', 'reparenting', 'disappearance'] as const;
+
+export class StructuralCaptureUnavailableError extends Error {
+  constructor(readonly reason: UnavailableReason) {
+    super(reason.message);
+  }
+}
 
 export function assertCompleteStructuralCapture(
   capabilities: readonly SurfaceCapability[],
@@ -11,12 +18,19 @@ export function assertCompleteStructuralCapture(
   nodeCount: number,
 ): void {
   if (documentsObserved !== 1 || nodeCount === 0) {
-    throw new Error('Structural comparison requires one nonempty captured document');
+    throw new StructuralCaptureUnavailableError({
+      code: 'partial_capture',
+      message: 'Structural comparison requires one nonempty captured document',
+    });
   }
   const required: SurfaceCapability[] = ['geometry', 'computed-styles', 'tree'];
   const missing = required.filter((capability) => !capabilities.includes(capability));
   if (missing.length > 0) {
-    throw new Error('Structural comparison lacks required capabilities: ' + missing.join(', '));
+    throw new StructuralCaptureUnavailableError({
+      code: 'missing_capability',
+      message: 'Structural comparison lacks required capabilities: ' + missing.join(', '),
+      missingCapabilities: missing,
+    });
   }
 }
 
@@ -100,6 +114,18 @@ export class ComparisonEvaluation {
             : { ...request, status: 'clean' },
         );
       }
+    }
+  }
+
+  recordUnavailable(width: number, reason: UnavailableReason): void {
+    for (const check of COMPARE_CHECKS) {
+      this.plan.record({
+        check,
+        scope: { kind: 'viewport', width, height: this.height },
+        required: true,
+        status: 'not_evaluated',
+        reason,
+      });
     }
   }
 

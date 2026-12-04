@@ -6,6 +6,7 @@ import {
   buildCanonicalAgentEvidenceV6,
   buildStructuralFindings,
   ComparisonEvaluation,
+  type UnavailableReason,
 } from '../engine.js';
 import type { StructuralDiff } from './structural-diff.js';
 
@@ -18,6 +19,8 @@ export async function persistPartialComparisonEvidence({
   completed,
   durationMs,
   error,
+  unavailable = new Map(),
+  infrastructureFailure = true,
 }: {
   outBase: string;
   baseline: { mode: 'live' | 'stored'; reference: string };
@@ -27,6 +30,8 @@ export async function persistPartialComparisonEvidence({
   completed: readonly StructuralDiff[];
   durationMs: number;
   error: string;
+  unavailable?: ReadonlyMap<number, UnavailableReason>;
+  infrastructureFailure?: boolean;
 }) {
   if (!error.trim()) throw new Error('Partial comparison requires an execution error');
   const viewports = [...completed].sort((a, b) => a.viewport.width - b.viewport.width);
@@ -35,6 +40,9 @@ export async function persistPartialComparisonEvidence({
   const findings = buildStructuralFindings(ranges);
   const evaluation = new ComparisonEvaluation(widths, height);
   evaluation.recordObserved(viewports, findings);
+  for (const [width, reason] of unavailable) {
+    evaluation.recordUnavailable(width, reason);
+  }
   const coverage = evaluation.finish();
   const report = {
     schemaVersion: 'viewportable.structural-diff.partial.v1',
@@ -58,7 +66,18 @@ export async function persistPartialComparisonEvidence({
   const reportPath = path.join(directory, 'structural-diff.partial.json');
   const evidence = AgentEvidenceV6Schema.parse({
     ...buildCanonicalAgentEvidenceV6(
-      { mode: 'compare', exitCode: 2, outcome: 'infra_failure', reportPath, report, stderr: error },
+      {
+        mode: 'compare',
+        exitCode: infrastructureFailure ? 2 : report.summary.introducedRanges > 0 ? 1 : 0,
+        outcome: infrastructureFailure
+          ? 'infra_failure'
+          : report.summary.introducedRanges > 0
+            ? 'findings'
+            : 'clean',
+        reportPath,
+        report,
+        stderr: error,
+      },
       coverage,
     ),
     evidence: { reportPath, format: 'structural-diff.partial.v1' },

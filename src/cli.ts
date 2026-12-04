@@ -13,7 +13,11 @@ import { assessWrappingReflow } from './analyze/wrapping-reflow.js';
 import { detectWrappingTransitions } from './analyze/wrapping.js';
 import { renderStructuralCompareReport } from './compare/render.js';
 import { writeStructuralCompareReport } from './compare/report.js';
-import { runStructuralCompare, type StructuralCompareReport } from './compare/run.js';
+import {
+  runStructuralCompare,
+  RequiredComparisonUnavailableError,
+  type StructuralCompareReport,
+} from './compare/run.js';
 import { persistPartialComparisonEvidence } from './compare/partial-evidence.js';
 import type { StructuralDiff } from './compare/structural-diff.js';
 import {
@@ -1049,7 +1053,15 @@ async function runCompare(
 
   const startedAt = Date.now();
   const completed: StructuralDiff[] = [];
+  const unavailable = new Map<number, UnavailableReason>();
   const captureOptions = {
+    ...(options.evidenceVersion === '6'
+      ? {
+          onUnavailableViewport: (width: number, reason: UnavailableReason) => {
+            unavailable.set(width, reason);
+          },
+        }
+      : {}),
     onCompletedViewport: (diff: StructuralDiff) => completed.push(structuredClone(diff)),
     widths,
     height,
@@ -1108,6 +1120,8 @@ async function runCompare(
         widths,
         height,
         completed,
+        unavailable,
+        infrastructureFailure: !(error instanceof RequiredComparisonUnavailableError),
         durationMs: Date.now() - startedAt,
         error: message,
       });

@@ -140,6 +140,39 @@ describe('structural browser diff', () => {
 });
 
 describe('Viewportable CLI', () => {
+  it('continues V6 comparison after an unavailable viewport and preserves legacy exit 2', async () => {
+    const out = await makeOutDir();
+    const args = [
+      '--baseline-url',
+      `${baseUrl}/structural-diff-baseline.html`,
+      '--widths',
+      '390,650,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+      '--json',
+    ];
+    const v6 = await runCli('partial-compare-document.html', [...args, '--evidence-version', '6']);
+    expect(v6.code).toBe(3);
+    const evidence = JSON.parse(v6.stdout);
+    expect(evidence).toMatchObject({
+      outcome: 'required_evaluation_unavailable',
+      exitCode: 3,
+      coverage: { requested: 12, evaluated: 8, notEvaluated: 4, complete: false },
+      evidence: { format: 'structural-diff.partial.v1' },
+    });
+    expect(evidence.findings).toHaveLength(4);
+    const report = JSON.parse(await readFile(evidence.evidence.reportPath, 'utf8'));
+    expect(
+      report.viewports.map((diff: { viewport: { width: number } }) => diff.viewport.width),
+    ).toEqual([390, 768]);
+    const legacy = await runCli('partial-compare-document.html', args);
+    expect(legacy.code).toBe(2);
+    await expect(readFile(path.join(out, 'structural-diff.json'), 'utf8')).rejects.toThrow('ENOENT');
+  });
+
   it('compares a candidate against a baseline and fails on introduced structural changes', async () => {
     const out = await makeOutDir();
     const result = await runCli('structural-diff-candidate.html', [

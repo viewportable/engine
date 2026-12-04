@@ -13,6 +13,7 @@ import { aggregateStructuralChangeRanges } from './ranges.js';
 import { redactedNodeKey, redactedNodeKeyForIndex } from './redacted-node-key.js';
 import {
   navigateAndCapture,
+  RequiredComparisonUnavailableError,
   type StructuralCompareReport,
   type StructuralCompareRunOptions,
 } from './run.js';
@@ -623,6 +624,9 @@ async function compareStoredBaseline(
         options.onCompletedViewport?.(diff);
       },
     );
+    if (completed.size !== options.widths.length && options.onUnavailableViewport) {
+      throw new RequiredComparisonUnavailableError('Required comparison evaluation unavailable');
+    }
     const viewports = baseline.surfaces.map((stored) => {
       const diff = completed.get(stored.viewport.width);
       if (!diff) throw new Error('Missing candidate capture');

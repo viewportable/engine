@@ -56,5 +56,6 @@ export { buildCanonicalAgentEvidenceV6 } from './contracts/build-agent-evidence-
 export {
   ComparisonEvaluation,
   COMPARE_CHECKS,
+  StructuralCaptureUnavailableError,
   assertCompleteStructuralCapture,
 } from './compare-evaluation.js';

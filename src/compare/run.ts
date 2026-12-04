@@ -1,7 +1,11 @@
 import type { BrowserRuntime } from '../browser.js';
 import { launchBrowser } from '../browser.js';
 import { captureBrowserSurfaceForEvaluation } from '../capture.js';
-import { assertCompleteStructuralCapture } from '../engine.js';
+import {
+  assertCompleteStructuralCapture,
+  StructuralCaptureUnavailableError,
+  type UnavailableReason,
+} from '../engine.js';
 import { installStabilization, stabilizeViewport } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
@@ -24,7 +28,10 @@ export interface StructuralCompareRunOptions {
   readySelector?: string;
   baselineState?: string;
   onCompletedViewport?: (diff: StructuralDiff) => void;
+  onUnavailableViewport?: (width: number, reason: UnavailableReason) => void;
 }
+
+export class RequiredComparisonUnavailableError extends Error {}
 
 export interface StructuralCompareReport {
   version: 1;
@@ -103,7 +110,18 @@ export async function navigateAndCapture(
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
     assertRequestedPage();
     await assertState();
-    const capture = await captureCompleteStructuralSurface(runtime, width, options.height);
+    let capture: SurfaceSnapshot<LayoutNode>;
+    try {
+      capture = await captureCompleteStructuralSurface(runtime, width, options.height);
+    } catch (error) {
+      if (!(error instanceof StructuralCaptureUnavailableError) || !options.onUnavailableViewport) {
+        throw error;
+      }
+      await assertState();
+      assertRequestedPage();
+      options.onUnavailableViewport(width, error.reason);
+      continue;
+    }
     await assertState();
     assertRequestedPage();
     if (requireComplete && capture.nodes.length === 0) {
@@ -184,6 +202,9 @@ export async function runStructuralCompare(
     if (baselineResult.status === 'rejected') throw baselineResult.reason;
     if (candidateResult.status === 'rejected') throw candidateResult.reason;
     const candidateCaptures = candidateResult.value;
+    if (completed.size !== options.widths.length && options.onUnavailableViewport) {
+      throw new RequiredComparisonUnavailableError('Required comparison evaluation unavailable');
+    }
     const viewports = options.widths.map((width) => {
       const diff = completed.get(width);
       if (!diff) throw new Error(`Missing structural capture for viewport ${width}px`);
