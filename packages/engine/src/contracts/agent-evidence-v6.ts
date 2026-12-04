@@ -153,6 +153,9 @@ export const AgentEvidenceV6Schema = AgentEvidenceV5Schema.extend({
   ]),
   exitCode: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   coverage: EvaluationCoverageV6Schema,
+  evidence: AgentEvidenceV5Schema.shape.evidence.extend({
+    format: z.enum(['results.v1', 'structural-diff.v1', 'results.partial.v1']),
+  }),
 })
   .strict()
   .superRefine((value, context) => {
@@ -163,6 +166,8 @@ export const AgentEvidenceV6Schema = AgentEvidenceV5Schema.extend({
     const actual = new Set(value.findings.map((finding) => finding.id));
     const requiresError = expected.exitCode === 2 || expected.exitCode === 3;
     if (
+      (value.evidence.format === 'results.partial.v1' &&
+        (value.mode !== 'scan' || expected.outcome === 'clean')) ||
       value.exitCode !== expected.exitCode ||
       value.outcome !== expected.outcome ||
       requiresError !== (value.error !== null) ||

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { persistPartialScanEvidence } from '../src/partial-scan-evidence.js';
 import {
   assertCompleteLegacyScanCoverage,
   assertLegacyScanCapture,
@@ -7,7 +11,7 @@ import {
   ScanEvaluation,
   SCAN_VIEWPORT_CHECKS,
 } from '../src/engine.js';
-import type { ViewportResult } from '../src/types.js';
+import type { EngineResults, ViewportResult } from '../src/types.js';
 import { AgentEvidenceV5Schema } from '../src/contracts/agent-evidence-v5.js';
 import { buildCanonicalAgentEvidenceV5 } from '../src/contracts/build-agent-evidence-v5.js';
 import {
@@ -423,5 +427,77 @@ describe('Complete-only legacy scan release guard', () => {
         summarizeEvaluationCoverage([{ ...missing, required: false }]),
       ),
     ).toThrow('incomplete evaluation');
+  });
+});
+
+describe('Partial scan evidence persistence', () => {
+  it('retains completed findings and never overwrites an earlier execution', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'viewportable-partial-'));
+    try {
+      const report: EngineResults = {
+        version: 1,
+        url: 'https://example.test',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        userAgent: 'Chromium/test',
+        summary: {
+          viewportsChecked: 1,
+          passed: 0,
+          failed: 1,
+          totalIssues: 1,
+          suppressedIssues: 0,
+          rootCauseGroups: 0,
+          durationMs: 12,
+        },
+        viewports: [
+          {
+            width: 390,
+            height: 900,
+            status: 'fail',
+            issues: [
+              {
+                id: 'issue-1',
+                type: 'horizontal-overflow',
+                severity: 'error',
+                selector: '#subject',
+                tagName: 'DIV',
+                side: 'right',
+                overflowPx: 110,
+                bbox: [0, 0, 500, 40],
+                viewportWidth: 390,
+                evidence: {
+                  documentScrollWidth: 500,
+                  documentClientWidth: 390,
+                  elementRight: 500,
+                  computedStyles: { display: 'block', position: 'static', 'overflow-x': 'visible' },
+                  nearestScrollableAncestor: null,
+                },
+              },
+            ],
+            suppressedIssues: [],
+          },
+        ],
+        boundaries: [],
+        rootCauses: [],
+      };
+      const coverage = summarizeEvaluationCoverage([found, missing]);
+      const first = await persistPartialScanEvidence(base, report, coverage, 'Capture failed');
+      const second = await persistPartialScanEvidence(base, report, coverage, 'Browser closed');
+      expect(first.directory).not.toBe(second.directory);
+      expect(first.evidence).toMatchObject({
+        exitCode: 2,
+        outcome: 'infra_failure',
+        evidence: { format: 'results.partial.v1' },
+        findings: [{ id: 'issue-1' }],
+        coverage: { complete: false },
+      });
+      expect(JSON.parse(await readFile(first.evidencePath, 'utf8'))).toEqual(first.evidence);
+      expect(JSON.parse(await readFile(first.reportPath, 'utf8'))).toMatchObject({
+        schemaVersion: 'viewportable.results.partial.v1',
+        error: 'Capture failed',
+      });
+      expect(AgentEvidenceV5Schema.safeParse(first.evidence).success).toBe(false);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });
