@@ -60,7 +60,9 @@ export async function evaluateDetector<TFinding, TNode extends SurfaceNode>(
     required,
   };
   const available = new Set(surface.capabilities);
-  const missing = [...new Set(detector.requires.filter((capability) => !available.has(capability)))];
+  const missing = [
+    ...new Set(detector.requires.filter((capability) => !available.has(capability))),
+  ];
   if (missing.length > 0) {
     return {
       ...identity,
@@ -83,7 +85,8 @@ export async function evaluateDetector<TFinding, TNode extends SurfaceNode>(
       findings: [],
       reason: {
         code: 'infrastructure_failure',
-        message: error instanceof Error && error.message ? error.message : 'Detector execution failed',
+        message:
+          error instanceof Error && error.message ? error.message : 'Detector execution failed',
       },
     };
   }
