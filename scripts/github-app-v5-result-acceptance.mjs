@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createGitHubAppServer } from '../apps/github-app/src/server.mjs';
 import { emptyState, MemoryStateStore } from '../apps/github-app/src/state.mjs';
@@ -226,6 +226,72 @@ try {
       annotationCount: completed.annotations?.length ?? 0,
     },
   };
+
+  const v6Path = process.argv[2];
+  if (v6Path) {
+    const agentEvidence = JSON.parse(await readFile(v6Path, 'utf8'));
+    const report = JSON.parse(await readFile(agentEvidence.evidence.reportPath, 'utf8'));
+    assert(agentEvidence.exitCode === 3, 'Expected actual exit 3 Action evidence');
+    assert(agentEvidence.findings.length > 0, 'Expected retained findings from Action');
+    const submit = async (head, body) => {
+      const next = { ...pullRequest, head: { ...pullRequest.head, sha: head } };
+      await handleWebhook({
+        event: 'pull_request',
+        deliveryId: 'acceptance-' + head,
+        payload: { action: 'synchronize', installation, repository, pull_request: next },
+        store,
+        github,
+      });
+      const id = 'github:8801:pr:42:head:' + head;
+      const target = `${baseUrl}/api/reviews/${encodeURIComponent(id)}/result`;
+      const send = async () => {
+        const response = await fetch(target, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${resultToken}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        assert(response.status === 200, 'Expected successful result transport');
+        return response.json();
+      };
+      const before = github.completed.length;
+      const result = await send();
+      const completed = github.completed.at(-1);
+      assert(github.completed.length === before + 1, 'Expected one App-owned completion');
+      const duplicate = await send();
+      assert(duplicate.duplicate === true, 'Expected idempotent V6 result');
+      assert(duplicate.decision === result.decision, 'Duplicate must preserve decision');
+      assert(github.completed.length === before + 1, 'Duplicate must not complete again');
+      return { result, completed };
+    };
+    const submission = { evidenceVersion: '6', exitCode: 3, agentEvidence, report };
+    const partial = await submit('v6-partial', submission);
+    assert(partial.result.conclusion === 'action_required', 'Exit 3 must require action');
+    assert(
+      partial.result.decision === 'required_evaluation_unavailable',
+      'Exit 3 must preserve distinct decision',
+    );
+    assert(partial.completed.summary.includes('8/12 checks evaluated'), 'Coverage lost');
+    assert(partial.completed.summary.includes('partial_capture'), 'Unavailable reason lost');
+    assert(partial.completed.summary.includes('Finding:'), 'Partial finding lost');
+    const inconsistent = await submit('v6-inconsistent', { ...submission, exitCode: 0 });
+    assert(
+      inconsistent.result.conclusion === 'action_required' &&
+        inconsistent.result.decision === 'infra_failure',
+      'Mismatched V6 exit must fail closed',
+    );
+    acceptance.v6 = {
+      schemaVersion: agentEvidence.schemaVersion,
+      exitCode: agentEvidence.exitCode,
+      coverage: agentEvidence.coverage,
+      findingCount: agentEvidence.findings.length,
+      decision: partial.result.decision,
+      inconsistentResultRejected: true,
+    };
+    process.stdout.write('GITHUB APP V6 ACTION ARTIFACT ACCEPTANCE PASS\n');
+  }
 
   await writeFile(acceptancePath, `${JSON.stringify(acceptance, null, 2)}\n`, 'utf8');
 

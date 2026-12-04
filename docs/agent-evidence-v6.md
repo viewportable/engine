@@ -1,8 +1,8 @@
-# Canonical Agent Evidence V6 - foundation
+# Canonical Agent Evidence V6
 
 Refs #76, #77 and ADR-0003.
 
-V6 adds explicit requested-check coverage to the existing V5 finding/source/repair contract. The initial schema and pure outcome resolver are not yet wired into execution. The CLI, MCP, project reports, Action and App remain V5 until the coordinated migration is tested.
+V6 adds explicit requested-check coverage to the existing V5 finding/source/repair contract. CLI, MCP, project scans/comparisons, Action and App support explicit V6 negotiation. V5 remains the default. The implementation history below records intermediate stages; the final acceptance gate verifies the coordinated contract.
 
 ## Coverage
 
@@ -20,9 +20,9 @@ One entry describes one requested check at a distinct viewport, comparison or ro
 
 Precedence: 2 > 3 > 1 > 0. Findings and their V5 source/repair evidence remain visible for mixed outcomes. Runtime schema validation checks counts, distinct scopes, finding references, exit code and outcome consistency. JSON Schema describes the shape; cross-field invariants require runtime validation.
 
-## Remaining migration
+## Release gate
 
-Real detector/capture coverage instrumentation, required-scope planning, explicit version selection, fail-closed V5 behavior, CLI/MCP/Action/App propagation, compatibility and mixed-scope acceptance are separate implementation steps. Do not enable V6 or publish until the coordinated contract is verified. Historical V5 and immutable release tags are unchanged.
+The staged implementation below describes the migration history. Merge only after the coordinated V6 acceptance gate passes; publication is separate. Historical V5 and immutable release tags remain unchanged.
 
 ## Project envelopes
 
@@ -91,3 +91,7 @@ Set evidence-version: '6' to opt in. Both scan and compare use canonical JSON, v
 ## GitHub App result ingestion
 
 The existing authenticated review result endpoint accepts evidenceVersion: "6" and canonical single-page or stored project comparison V6 evidence. The App validates the schema and submitted exit code and renders the same coverage/finding summary as the standalone Action. Exit 3 completes the existing App-owned Check Run as action_required and persists the distinct required_evaluation_unavailable decision, including on idempotent duplicates. Unknown or inconsistent V6 results fail closed as infra_failure. Existing V5 result submissions remain compatible. No new Check Run owner, executor, deployment or external service is introduced.
+
+## Coordinated final acceptance
+
+Full CI verifies contract and mixed outcome tests, real Chromium CLI scan and comparison, project aggregation, MCP stdio and golden agent flow, standalone Action outputs and authenticated App result transport. A mixed live comparison passes its actual Action-generated exit 3 canonical artifact to the App HTTP endpoint; coverage, findings, unavailable reasons and idempotent App-owned decisions must survive. A mismatched exit code and unsupported evidence version must fail closed; stale artifacts must not be published. The committed baseline checksum gate remains mandatory. No production App deployment or npm publication is part of this gate.
