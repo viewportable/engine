@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { collectRequiredCapabilities, runDetector, type Detector } from '../src/detector.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  collectRequiredCapabilities,
+  evaluateDetector,
+  finalizeDetectorEvaluation,
+  runDetector,
+  type Detector,
+} from '../src/detector.js';
 import type { SurfaceNode, SurfaceSnapshot } from '../src/surface.js';
 
 const node: SurfaceNode = {
@@ -46,5 +52,56 @@ describe('detector contract', () => {
     await expect(runDetector(detector, geometrySurface)).rejects.toThrow(
       'Detector "pixel-check" requires unavailable capabilities: pixels',
     );
+  });
+});
+
+describe('V6 detector evaluation adapter', () => {
+  it('records missing capabilities without executing the detector', async () => {
+    const detect = vi.fn(() => [1]);
+    const result = await evaluateDetector(
+      { id: 'pixel-check', requires: ['pixels'], detect },
+      geometrySurface,
+    );
+    expect(detect).not.toHaveBeenCalled();
+    expect(finalizeDetectorEvaluation(result, [])).toMatchObject({
+      status: 'not_evaluated',
+      required: true,
+      reason: { code: 'missing_capability', missingCapabilities: ['pixels'] },
+    });
+    expect(() => finalizeDetectorEvaluation(result, ['invalid'])).toThrow(
+      'Unavailable detector cannot claim evaluated findings',
+    );
+  });
+
+  it('retains raw evidence until canonical issue processing completes', async () => {
+    const result = await evaluateDetector(
+      { id: 'node-count', requires: ['geometry'], detect: () => [1] },
+      geometrySurface,
+    );
+    expect(result).toMatchObject({ status: 'evaluated', findings: [1] });
+    expect(finalizeDetectorEvaluation(result, ['issue-1'])).toMatchObject({
+      status: 'found',
+      findingIds: ['issue-1'],
+    });
+    expect(finalizeDetectorEvaluation(result, [])).toMatchObject({ status: 'clean' });
+  });
+
+  it('distinguishes a detector exception from an unavailable capability', async () => {
+    const result = await evaluateDetector(
+      {
+        id: 'broken',
+        requires: ['geometry'],
+        detect: () => {
+          throw new Error('Detector failed');
+        },
+      },
+      geometrySurface,
+      false,
+    );
+    expect(finalizeDetectorEvaluation(result, [])).toMatchObject({
+      status: 'not_evaluated',
+      required: false,
+      reason: { code: 'infrastructure_failure', message: 'Detector failed' },
+    });
   });
 });

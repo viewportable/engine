@@ -1,5 +1,9 @@
-import type { CdpNodeTreeSnapshot, CdpSnapshotTransport } from './cdp-transport.js';
-import type { SurfaceSnapshot } from './surface.js';
+import type {
+  CdpNodeTreeSnapshot,
+  CdpSnapshotResponse,
+  CdpSnapshotTransport,
+} from './cdp-transport.js';
+import type { SurfaceCapability, SurfaceSnapshot } from './surface.js';
 import type { LayoutNode, Viewport } from './types.js';
 
 const COMPUTED_STYLES = [
@@ -73,13 +77,19 @@ function nearestCapturedParentIndex(
   return -1;
 }
 
-export async function captureLayout(cdp: CdpSnapshotTransport): Promise<LayoutNode[]> {
-  const snapshot = await cdp.send('DOMSnapshot.captureSnapshot', {
+function requestSnapshot(cdp: CdpSnapshotTransport): Promise<CdpSnapshotResponse> {
+  return cdp.send('DOMSnapshot.captureSnapshot', {
     computedStyles: [...COMPUTED_STYLES],
     includeDOMRects: true,
     includePaintOrder: true,
   });
+}
 
+export async function captureLayout(cdp: CdpSnapshotTransport): Promise<LayoutNode[]> {
+  return decodeLayout(await requestSnapshot(cdp));
+}
+
+function decodeLayout(snapshot: CdpSnapshotResponse): LayoutNode[] {
   const document = snapshot.documents[0];
   if (!document) return [];
 
@@ -147,5 +157,71 @@ export async function captureBrowserSurface(
     viewport,
     capabilities: ['geometry', 'computed-styles', 'paint-order', 'tree'],
     nodes,
+  };
+}
+
+// This path covers the primary document only. Additional documents are explicitly counted.
+export async function captureBrowserSurfaceForEvaluation(
+  cdp: CdpSnapshotTransport,
+  viewport: Viewport,
+): Promise<{
+  surface: SurfaceSnapshot<LayoutNode>;
+  documentsObserved: number;
+  documentsCaptured: 1;
+}> {
+  const snapshot = await requestSnapshot(cdp);
+  const document = snapshot.documents[0];
+  if (!document) {
+    throw new Error('CDP snapshot contains no primary document');
+  }
+
+  const { nodes, layout } = document;
+  const { nodeType, nodeName, parentIndex, attributes } = nodes;
+  if (
+    !nodeType?.length ||
+    !nodeName ||
+    !parentIndex ||
+    !attributes ||
+    nodeName.length !== nodeType.length ||
+    parentIndex.length !== nodeType.length ||
+    attributes.length !== nodeType.length
+  ) {
+    throw new Error('CDP snapshot contains an incomplete primary document tree');
+  }
+  const elementRows: number[] = [];
+  for (let row = 0; row < layout.nodeIndex.length; row += 1) {
+    const index = layout.nodeIndex[row];
+    if (!Number.isInteger(index) || index < 0 || index >= nodeType.length) {
+      throw new Error('CDP layout references an invalid node');
+    }
+    if (nodeType[index] !== 1) continue;
+    const bounds = layout.bounds[row];
+    const styles = layout.styles[row];
+    if (
+      typeof snapshot.strings[nodeName[index]] !== 'string' ||
+      !bounds ||
+      bounds.length !== 4 ||
+      !Array.from(bounds).every(Number.isFinite) ||
+      !styles ||
+      styles.length !== COMPUTED_STYLES.length ||
+      !Array.from(styles).every((value) => typeof snapshot.strings[value] === 'string')
+    ) {
+      throw new Error('CDP snapshot contains incomplete element geometry or styles');
+    }
+    elementRows.push(row);
+  }
+
+  const capabilities: SurfaceCapability[] = ['geometry', 'computed-styles', 'tree'];
+  if (
+    layout.paintOrders !== undefined &&
+    elementRows.every((row) => Number.isFinite(layout.paintOrders?.[row]))
+  ) {
+    capabilities.push('paint-order');
+  }
+
+  return {
+    surface: { platform: 'web', viewport, capabilities, nodes: decodeLayout(snapshot) },
+    documentsObserved: snapshot.documents.length,
+    documentsCaptured: 1,
   };
 }

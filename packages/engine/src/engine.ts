@@ -6,8 +6,19 @@ export type {
 } from './cdp-transport.js';
 export type { SurfaceSnapshot, SurfaceNode, SurfaceCapability } from './surface.js';
 export type { LayoutNode, Viewport, EngineResults, Issue } from './types.js';
-export { captureBrowserSurface, captureLayout } from './capture.js';
-export { collectRequiredCapabilities, runDetector, type Detector } from './detector.js';
+export {
+  captureBrowserSurface,
+  captureBrowserSurfaceForEvaluation,
+  captureLayout,
+} from './capture.js';
+export {
+  collectRequiredCapabilities,
+  runDetector,
+  evaluateDetector,
+  finalizeDetectorEvaluation,
+  type Detector,
+  type DetectorEvaluation,
+} from './detector.js';
 export { horizontalOverflowDetector, detectHorizontalOverflow } from './detect/overflow.js';
 export {
   fixedElementCollisionDetector,
