@@ -47,6 +47,7 @@ import {
 import { diagnoseHorizontalOverflowRoot } from './diagnose.js';
 import { groupHorizontalOverflow } from './grouping.js';
 import { writeResults } from './report.js';
+import { persistPartialScanEvidence } from './partial-scan-evidence.js';
 import { writeCanonicalAgentEvidenceV5 } from './contracts/write-agent-evidence-v5.js';
 import { runProjectScan } from './project-scan.js';
 import { discoverProjectRoutes } from './route-discovery.js';
@@ -1044,11 +1045,9 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
   const startedAt = Date.now();
   const evaluation = new ScanEvaluation(widths, height);
 
-  const runtime = await launchBrowser({
-    width: widths[0] ?? 320,
-    height,
-  });
-
+  let closeBrowser: (() => Promise<void>) | undefined;
+  let userAgent = 'Chromium/unknown';
+  let completedViewports: ViewportResult[] = [];
   const viewports: ViewportResult[] = [];
   const issueIds = new Map<string, string>();
   const rootCauseIds = new Map<string, string>();
@@ -1056,6 +1055,9 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
   const sampleCaptures = new Map<number, CaptureResult>();
 
   try {
+    const runtime = await launchBrowser({ width: widths[0] ?? 320, height });
+    closeBrowser = () => runtime.browser.close();
+    userAgent = `Chromium/${runtime.browser.version()}`;
     await installStabilization(runtime.context);
     await runtime.page.goto(url, { timeout });
 
@@ -1090,6 +1092,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       for (const check of SCAN_VIEWPORT_CHECKS) {
         evaluation.recordViewportCheck(check, viewport);
       }
+      completedViewports.push(structuredClone(viewport));
     }
 
     await addWrappingIssues(
@@ -1104,6 +1107,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       evaluation.recordWrapping(viewports);
     }
     assertCompleteLegacyScanCoverage(evaluation.finish());
+    completedViewports = structuredClone(viewports);
 
     if (options.researchSmallRangeOverlap) {
       await writeSmallRangeOverlapResearch(
@@ -1258,7 +1262,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       version: 1,
       url,
       timestamp: new Date().toISOString(),
-      userAgent: `Chromium/${runtime.browser.version()}`,
+      userAgent,
       summary: {
         viewportsChecked: viewports.length,
         passed: viewports.length - failed,
@@ -1275,6 +1279,10 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       boundaries,
       rootCauses,
     };
+
+    // A failed browser shutdown must not leave a newly published clean result.
+    await closeBrowser();
+    closeBrowser = undefined;
 
     const outputPath = await writeResults(options.out, results);
     const exitCode = failed > 0 ? 1 : 0;
@@ -1297,8 +1305,55 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
     }
 
     return exitCode;
-  } finally {
-    await runtime.browser.close();
+  } catch (error) {
+    let message = error instanceof Error ? error.message : String(error);
+    if (!message.trim()) message = 'Scan execution failed';
+    try {
+      await closeBrowser?.();
+    } catch (closeError) {
+      message += '; browser cleanup failed: ' + String(closeError);
+    }
+
+    let partialPath: string;
+    try {
+      const observations = completedViewports.flatMap(
+        (viewport) => sampleCaptures.get(viewport.width)?.rootCauses ?? [],
+      );
+      const rootCauses = [
+        ...aggregateRootCauses(observations, []),
+        ...aggregateWrappingRootCauses(completedViewports, rootCauseIds),
+      ];
+      const partial = await persistPartialScanEvidence(
+        options.out,
+        {
+          version: 1,
+          url,
+          timestamp: new Date().toISOString(),
+          userAgent,
+          summary: {
+            viewportsChecked: 0,
+            passed: 0,
+            failed: 0,
+            totalIssues: 0,
+            suppressedIssues: 0,
+            rootCauseGroups: 0,
+            durationMs: Date.now() - startedAt,
+          },
+          viewports: completedViewports,
+          boundaries: [],
+          rootCauses,
+        },
+        evaluation.finish(),
+        message,
+      );
+      partialPath = partial.evidencePath;
+    } catch (persistenceError) {
+      throw new Error(
+        message + '; partial evidence persistence failed: ' + String(persistenceError),
+        { cause: error },
+      );
+    }
+    throw new Error(message + '\nPartial evidence: ' + partialPath, { cause: error });
   }
 }
 

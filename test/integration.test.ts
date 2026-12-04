@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -1155,7 +1155,38 @@ describe('Viewportable CLI', () => {
     await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
   });
 
-  it('does not write a partial report when navigation fails', async () => {
+  it('retains completed findings when a later viewport contains an uncaptured document', async () => {
+    const out = await makeOutDir();
+    const result = await runCli('partial-scan-later-document.html', [
+      '--widths',
+      '390,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+    ]);
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('Complete-only scan requires exactly one captured document');
+    const directories = (await readdir(out)).filter((name) => name.startsWith('partial-scan-'));
+    expect(directories).toHaveLength(1);
+    const partial = path.join(out, directories[0]);
+    const evidence = JSON.parse(await readFile(path.join(partial, 'agent-evidence.json'), 'utf8'));
+    expect(evidence).toMatchObject({
+      exitCode: 2,
+      outcome: 'infra_failure',
+      summary: { viewportsChecked: 1 },
+      coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
+      findings: expect.arrayContaining([
+        expect.objectContaining({ type: 'horizontal-overflow' }),
+      ]),
+    });
+    expect(result.stderr).toContain(path.join(partial, 'agent-evidence.json'));
+    await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
+  });
+
+  it('does not write a successful report when navigation fails', async () => {
     const out = await makeOutDir();
     const result = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
       const child = spawn(process.execPath, [
