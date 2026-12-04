@@ -1,3 +1,4 @@
+import { renderGitHubV6Evidence } from '../../../scripts/github-evidence-v6.mjs';
 import {
   canonicalRepairPolicies,
   repairPolicyCounts,
@@ -42,7 +43,13 @@ export function resultConclusion(exitCode) {
   return 'action_required';
 }
 
-export function renderResult(report, exitCode, agentEvidence = null) {
+export function renderResult(report, exitCode, agentEvidence = null, evidenceVersion) {
+  const v6 = renderGitHubV6Evidence(agentEvidence, {
+    exitCode,
+    mode: 'compare',
+    version: evidenceVersion,
+  });
+  if (v6) return v6;
   const conclusion = resultConclusion(exitCode);
   const findings = Array.isArray(report?.findings) ? report.findings : [];
   const repairPolicies = canonicalRepairPolicies(agentEvidence);

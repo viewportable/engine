@@ -1,3 +1,4 @@
+import { buildCanonicalAgentEvidenceV6, ComparisonEvaluation } from '@viewportable/engine';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -114,6 +115,36 @@ function attributedReport(stylesheet) {
 }
 
 describe('GitHub Check Run', () => {
+  it('distinguishes V6 coverage failures from clean and infrastructure results', () => {
+    const evaluation = new ComparisonEvaluation([390], 900);
+    evaluation.recordUnavailable(390, {
+      code: 'partial_capture',
+      message: 'Additional document',
+    });
+    const evidence = buildCanonicalAgentEvidenceV6(
+      {
+        mode: 'compare',
+        exitCode: 0,
+        outcome: 'clean',
+        reportPath: 'structural-diff.partial.json',
+        report: { summary: { viewportsChecked: 0 } },
+        stderr: 'Required evaluation unavailable',
+      },
+      evaluation.finish(),
+    );
+    const result = renderCheckOutput(null, 3, evidence);
+    expect(result.title).toBe('Required evaluation unavailable');
+    expect(result.summary).toContain('0/4 checks evaluated');
+    expect(result.summary).toContain('partial_capture');
+    expect(checkConclusion(3)).toBe('action_required');
+    expect(renderCheckOutput(null, 0, evidence).title).toBe(
+      'Invalid or unsupported evaluation evidence',
+    );
+    expect(renderCheckOutput(null, 0, { schemaVersion: 'unknown' }).title).toBe(
+      'Invalid or unsupported evaluation evidence',
+    );
+  });
+
   it('builds a line-and-column annotation only after repository source verification', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'viewportable-annotations-'));
     const stylesheet = path.join(root, 'src/renderer/styles.css');

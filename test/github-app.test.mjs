@@ -1,3 +1,4 @@
+import { buildCanonicalAgentEvidenceV6, ComparisonEvaluation } from '@viewportable/engine';
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { acceptReviewResult } from '../apps/github-app/src/results.mjs';
@@ -266,6 +267,57 @@ describe('Viewportable GitHub App Installation V1', () => {
       decision: 'block',
       detailsUrl: 'https://app.viewportable.dev/reviews/42',
     });
+  });
+
+  it('retains the distinct V6 unavailable decision in an App-owned Check Run', async () => {
+    const store = new MemoryStateStore(emptyState());
+    const github = new FakeGitHub();
+    await handleWebhook({
+      event: 'pull_request',
+      deliveryId: 'delivery-v6',
+      payload: { action: 'opened', installation, repository, pull_request: pullRequest },
+      store,
+      github,
+    });
+    const evaluation = new ComparisonEvaluation([390], 900);
+    evaluation.recordUnavailable(390, {
+      code: 'partial_capture',
+      message: 'Additional document',
+    });
+    const agentEvidence = buildCanonicalAgentEvidenceV6(
+      {
+        mode: 'compare',
+        exitCode: 0,
+        outcome: 'clean',
+        reportPath: 'structural-diff.partial.json',
+        report: { summary: { viewportsChecked: 0 } },
+        stderr: 'Required evaluation unavailable',
+      },
+      evaluation.finish(),
+    );
+    const input = {
+      reviewId: 'github:8801:pr:42:head:head456',
+      exitCode: 3,
+      evidenceVersion: '6',
+      report: null,
+      agentEvidence,
+      store,
+      github,
+    };
+    const result = await acceptReviewResult(input);
+    expect(result).toMatchObject({
+      conclusion: 'action_required',
+      decision: 'required_evaluation_unavailable',
+    });
+    expect(github.completed[0].title).toBe('Required evaluation unavailable');
+    expect(github.completed[0].summary).toContain('0/4 checks evaluated');
+    expect(github.completed[0].summary).toContain('partial_capture');
+    const duplicate = await acceptReviewResult(input);
+    expect(duplicate).toMatchObject({
+      decision: 'required_evaluation_unavailable',
+      duplicate: true,
+    });
+    expect(github.completed).toHaveLength(1);
   });
 
   it('removes projects when installation repository access is removed', async () => {

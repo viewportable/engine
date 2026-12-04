@@ -98,6 +98,7 @@ export async function createGitHubAppServer({
           exitCode: payload.exitCode,
           report: payload.report,
           agentEvidence: payload.agentEvidence ?? null,
+          evidenceVersion: payload.evidenceVersion,
           detailsUrl: payload.detailsUrl ?? null,
           annotations: payload.annotations ?? [],
           store,

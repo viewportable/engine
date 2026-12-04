@@ -87,3 +87,7 @@ MCP scan and compare accept evidenceVersion as the string "5" or "6" (default "5
 ## Standalone Action negotiation
 
 Set evidence-version: '6' to opt in. Both scan and compare use canonical JSON, verify mode, exit code, schema, persisted evidence and report paths in a fresh invocation directory, then publish only current artifacts. Partial and project evidence is retained. Job summaries, managed PR comments and Check Runs distinguish exit 3 from infrastructure failure and show coverage, unavailable checks and findings. Check conclusion is action_required for either exit 2 or 3; exit 1 is failure. V5 remains the default. App ownership of Cloud Check Runs is unchanged. App result ingestion is the remaining part of this migration.
+
+## GitHub App result ingestion
+
+The existing authenticated review result endpoint accepts evidenceVersion: "6" and canonical single-page or stored project comparison V6 evidence. The App validates the schema and submitted exit code and renders the same coverage/finding summary as the standalone Action. Exit 3 completes the existing App-owned Check Run as action_required and persists the distinct required_evaluation_unavailable decision, including on idempotent duplicates. Unknown or inconsistent V6 results fail closed as infra_failure. Existing V5 result submissions remain compatible. No new Check Run owner, executor, deployment or external service is introduced.

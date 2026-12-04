@@ -6,6 +6,7 @@ export async function acceptReviewResult({
   exitCode,
   report,
   agentEvidence = null,
+  evidenceVersion,
   detailsUrl = null,
   annotations = [],
   store,
@@ -33,7 +34,14 @@ export async function acceptReviewResult({
     };
   }
 
-  const rendered = renderResult(report, exitCode, agentEvidence);
+  const rendered = renderResult(report, exitCode, agentEvidence, evidenceVersion);
+  const decision =
+    rendered.decision ??
+    (rendered.conclusion === 'success'
+      ? 'allow'
+      : rendered.conclusion === 'failure'
+        ? 'block'
+        : 'infra_failure');
   const sourceAnnotations = normalizeSubmittedAnnotations(annotations);
   const check = await github.completeCheckRun({
     installationId: review.installationId,
@@ -49,12 +57,7 @@ export async function acceptReviewResult({
   await store.transact((next) => {
     const current = next.reviews[reviewId];
     current.status = 'completed';
-    current.decision =
-      rendered.conclusion === 'success'
-        ? 'allow'
-        : rendered.conclusion === 'failure'
-          ? 'block'
-          : 'infra_failure';
+    current.decision = decision;
     current.checkUrl = check?.html_url ?? current.checkUrl;
     if (detailsUrl) current.detailsUrl = detailsUrl;
   });
@@ -62,12 +65,7 @@ export async function acceptReviewResult({
   return {
     reviewId,
     conclusion: rendered.conclusion,
-    decision:
-      rendered.conclusion === 'success'
-        ? 'allow'
-        : rendered.conclusion === 'failure'
-          ? 'block'
-          : 'infra_failure',
+    decision,
     checkUrl: check?.html_url ?? review.checkUrl,
   };
 }

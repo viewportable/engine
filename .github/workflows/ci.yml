@@ -615,7 +615,7 @@ jobs:
         id: v6-scan
         uses: ./
         with:
-          url: http://127.0.0.1:4173/clean.html
+          url: http://127.0.0.1:4173/fixed.html
           evidence-version: '6'
           out: .viewportable/action-v6
           artifact-name: viewportable-action-v6
