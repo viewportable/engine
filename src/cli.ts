@@ -1201,8 +1201,8 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
     if (widths.length > 1) {
       if (
         sampleCaptures.size !== widths.length ||
-        [...sampleCaptures.values()].some(
-          (capture) => capture.unavailable.has('horizontal-overflow'),
+        [...sampleCaptures.values()].some((capture) =>
+          capture.unavailable.has('horizontal-overflow'),
         )
       ) {
         evaluation.recordUnavailableWrapping({
