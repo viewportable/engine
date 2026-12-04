@@ -23,6 +23,7 @@ export interface StructuralCompareRunOptions {
   boundary: boolean;
   readySelector?: string;
   baselineState?: string;
+  onCompletedViewport?: (diff: StructuralDiff) => void;
 }
 
 export interface StructuralCompareReport {
@@ -69,6 +70,7 @@ export async function navigateAndCapture(
   url: string,
   options: StructuralCompareRunOptions,
   requireComplete = false,
+  onCapture?: (surface: SurfaceSnapshot<LayoutNode>) => void,
 ): Promise<Map<number, SurfaceSnapshot<LayoutNode>>> {
   const response = await runtime.page.goto(url, { timeout: options.timeoutMs });
   if (requireComplete && !response?.ok()) {
@@ -108,6 +110,7 @@ export async function navigateAndCapture(
       throw new Error(`Empty structural capture for viewport ${width}px`);
     }
     captures.set(width, capture);
+    onCapture?.(capture);
   }
 
   return captures;
@@ -155,21 +158,37 @@ export async function runStructuralCompare(
       cdp: candidateCdp,
     };
 
-    const [baselineCaptures, candidateCaptures] = await Promise.all([
-      navigateAndCapture(runtime, baselineUrl, options),
-      navigateAndCapture(candidateRuntime, candidateUrl, options),
-    ]);
-    const viewports: StructuralDiff[] = [];
-
-    for (const width of options.widths) {
-      const baseline = baselineCaptures.get(width);
-      const candidate = candidateCaptures.get(width);
-      if (!baseline || !candidate) {
-        throw new Error(`Missing structural capture for viewport ${width}px`);
+    const baselineSamples = new Map<number, SurfaceSnapshot<LayoutNode>>();
+    const candidateSamples = new Map<number, SurfaceSnapshot<LayoutNode>>();
+    const completed = new Map<number, StructuralDiff>();
+    const observe = (surface: SurfaceSnapshot<LayoutNode>, side: 'baseline' | 'candidate') => {
+      const width = surface.viewport.width;
+      (side === 'baseline' ? baselineSamples : candidateSamples).set(width, surface);
+      const baseline = baselineSamples.get(width);
+      const candidate = candidateSamples.get(width);
+      if (baseline && candidate && !completed.has(width)) {
+        const diff = compareStructuralSurfaces(baseline, candidate);
+        completed.set(width, diff);
+        options.onCompletedViewport?.(diff);
       }
-
-      viewports.push(compareStructuralSurfaces(baseline, candidate));
-    }
+    };
+    const [baselineResult, candidateResult] = await Promise.allSettled([
+      navigateAndCapture(runtime, baselineUrl, options, false, (surface) =>
+        observe(surface, 'baseline'),
+      ),
+      navigateAndCapture(candidateRuntime, candidateUrl, options, false, (surface) =>
+        observe(surface, 'candidate'),
+      ),
+    ]);
+    // Wait for both capture loops to settle before closing the shared browser.
+    if (baselineResult.status === 'rejected') throw baselineResult.reason;
+    if (candidateResult.status === 'rejected') throw candidateResult.reason;
+    const candidateCaptures = candidateResult.value;
+    const viewports = options.widths.map((width) => {
+      const diff = completed.get(width);
+      if (!diff) throw new Error(`Missing structural capture for viewport ${width}px`);
+      return diff;
+    });
 
     const introducedChanges = viewports.reduce(
       (sum, viewport) =>

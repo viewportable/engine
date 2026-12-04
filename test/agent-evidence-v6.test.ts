@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { persistPartialScanEvidence } from '../src/partial-scan-evidence.js';
+import { persistPartialComparisonEvidence } from '../src/compare/partial-evidence.js';
 import {
   assertCompleteLegacyScanCoverage,
   assertLegacyScanCapture,
@@ -520,7 +521,7 @@ describe('Comparison evaluation coverage', () => {
         [],
       ),
     ).toThrow('complete planned viewport matrix');
-    expect(evaluation.finish()).toMatchObject({ requested: 4, evaluated: 0, notEvaluated: 4 });
+    expect(evaluation.finish()).toMatchObject({ requested: 8, evaluated: 0, notEvaluated: 8 });
     expect(resolveEvaluationOutcome(evaluation.finish()).exitCode).toBe(2);
   });
 
@@ -536,8 +537,8 @@ describe('Comparison evaluation coverage', () => {
       [],
     );
     expect(evaluation.finish()).toMatchObject({
-      requested: 4,
-      evaluated: 4,
+      requested: 8,
+      evaluated: 8,
       notEvaluated: 0,
       complete: true,
     });
@@ -557,5 +558,49 @@ describe('Comparison evaluation coverage', () => {
     expect(() =>
       assertCompleteStructuralCapture(['geometry', 'computed-styles', 'tree'], 1, 0),
     ).toThrow('one nonempty captured document');
+  });
+});
+
+describe('Partial comparison evidence', () => {
+  it('keeps findings at observed widths without joining across missing samples', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'viewportable-partial-compare-'));
+    try {
+      const partial = await persistPartialComparisonEvidence({
+        outBase: base,
+        baseline: { mode: 'live', reference: 'https://baseline.test' },
+        candidateUrl: 'https://candidate.test',
+        widths: [390, 500, 768],
+        height: 900,
+        completed: [390, 768].map((width) => ({
+          platform: 'web',
+          viewport: { width, height: 900 },
+          matchedNodes: 5,
+          changes: [
+            {
+              kind: 'node-presence',
+              direction: 'introduced',
+              viewport: { width, height: 900 },
+              subject: { key: 'id:cta', quality: 'explicit', tagName: 'BUTTON' },
+              baselineState: 'visible',
+              candidateState: 'missing',
+            },
+          ],
+        })),
+        durationMs: 12,
+        error: 'Capture failed',
+      });
+      expect(partial.evidence).toMatchObject({
+        exitCode: 2,
+        outcome: 'infra_failure',
+        coverage: { requested: 12, evaluated: 8, notEvaluated: 4, complete: false },
+        evidence: { format: 'structural-diff.partial.v1' },
+      });
+      expect(partial.evidence.findings).toHaveLength(2);
+      expect(partial.report.findings.map((item) => item.sampledRange.widths)).toEqual([[390], [768]]);
+      expect(partial.report.findings.every((item) => item.exactRange === null)).toBe(true);
+      expect(JSON.parse(await readFile(partial.evidencePath, 'utf8'))).toEqual(partial.evidence);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });

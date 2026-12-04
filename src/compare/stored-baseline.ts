@@ -590,11 +590,13 @@ async function compareStoredBaseline(
       );
     }
     await installStabilization(runtime.context);
-    const candidateCaptures = await navigateAndCapture(runtime, candidateUrl, options, true);
     const redacted = baseline.schemaVersion === 'viewportable.structural-baseline.v3';
-    const viewports = baseline.surfaces.map((stored) => {
-      const candidate = candidateCaptures.get(stored.viewport.width);
-      if (!candidate) throw new Error('Missing candidate capture');
+    const completed = new Map<number, ReturnType<typeof compareStructuralSurfaces>>();
+    const compareSample = (candidate: SurfaceSnapshot<LayoutNode>) => {
+      const stored = baseline.surfaces.find(
+        (item) => item.viewport.width === candidate.viewport.width,
+      );
+      if (!stored) throw new Error('Missing stored capture');
       if (baseline.schemaVersion === 'viewportable.structural-baseline.v3') {
         const keys = new Map(
           baseline.surfaces
@@ -609,6 +611,22 @@ async function compareStoredBaseline(
         );
       }
       return compareStructuralSurfaces(stored, candidate);
+    };
+    const candidateCaptures = await navigateAndCapture(
+      runtime,
+      candidateUrl,
+      options,
+      true,
+      (sample) => {
+        const diff = compareSample(sample);
+        completed.set(sample.viewport.width, diff);
+        options.onCompletedViewport?.(diff);
+      },
+    );
+    const viewports = baseline.surfaces.map((stored) => {
+      const diff = completed.get(stored.viewport.width);
+      if (!diff) throw new Error('Missing candidate capture');
+      return diff;
     });
     const ranges = aggregateStructuralChangeRanges(viewports);
     const findings = buildStructuralFindings(ranges);

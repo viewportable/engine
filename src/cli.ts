@@ -13,7 +13,9 @@ import { assessWrappingReflow } from './analyze/wrapping-reflow.js';
 import { detectWrappingTransitions } from './analyze/wrapping.js';
 import { renderStructuralCompareReport } from './compare/render.js';
 import { writeStructuralCompareReport } from './compare/report.js';
-import { runStructuralCompare } from './compare/run.js';
+import { runStructuralCompare, type StructuralCompareReport } from './compare/run.js';
+import { persistPartialComparisonEvidence } from './compare/partial-evidence.js';
+import type { StructuralDiff } from './compare/structural-diff.js';
 import {
   assertBaselineOutputSeparation,
   DEFAULT_BASELINE_DIRECTORY,
@@ -1003,7 +1005,10 @@ async function runCompare(
   const timeoutMs = parsePositiveInteger(options.timeout, '--timeout');
   const waitMs = parsePositiveInteger(options.wait, '--wait', true);
 
+  const startedAt = Date.now();
+  const completed: StructuralDiff[] = [];
   const captureOptions = {
+    onCompletedViewport: (diff: StructuralDiff) => completed.push(structuredClone(diff)),
     widths,
     height,
     waitMs,
@@ -1015,11 +1020,38 @@ async function runCompare(
   const evaluation = new ComparisonEvaluation(widths, height);
   const directory = options.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
   if (!baselineUrl) assertBaselineOutputSeparation(directory, options.out);
-  const report = baselineUrl
-    ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
-    : await runStoredCompare(directory, candidateUrl, captureOptions);
-  evaluation.recordCompleted(report.viewports, report.findings);
-  assertCompleteLegacyScanCoverage(evaluation.finish());
+  let report: StructuralCompareReport;
+  try {
+    report = baselineUrl
+      ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
+      : await runStoredCompare(directory, candidateUrl, captureOptions);
+    evaluation.recordCompleted(report.viewports, report.findings);
+    assertCompleteLegacyScanCoverage(evaluation.finish());
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)) || 'Comparison failed';
+    let partialPath: string;
+    try {
+      const partial = await persistPartialComparisonEvidence({
+        outBase: options.out,
+        baseline: baselineUrl
+          ? { mode: 'live', reference: baselineUrl }
+          : { mode: 'stored', reference: directory },
+        candidateUrl,
+        widths,
+        height,
+        completed,
+        durationMs: Date.now() - startedAt,
+        error: message,
+      });
+      partialPath = partial.evidencePath;
+    } catch (persistenceError) {
+      throw new Error(
+        message + '; partial comparison persistence failed: ' + String(persistenceError),
+        { cause: error },
+      );
+    }
+    throw new Error(message + '\nPartial evidence: ' + partialPath, { cause: error });
+  }
   const outputPath = await writeStructuralCompareReport(options.out, report);
   const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
 

@@ -20,11 +20,9 @@ export function assertCompleteStructuralCapture(
   }
 }
 
-// Findings span sampled ranges, so regression checks use comparison scope.
+// Each sampled width has independent coverage, even when findings span ranges.
 export class ComparisonEvaluation {
-  private readonly plan = new EvaluationPlan(
-    COMPARE_CHECKS.map((check) => ({ check, scope: { kind: 'comparison' } })),
-  );
+  private readonly plan: EvaluationPlan;
   private readonly widths: number[];
   private readonly height: number;
 
@@ -40,6 +38,11 @@ export class ComparisonEvaluation {
     }
     this.widths = [...widths];
     this.height = height;
+    this.plan = new EvaluationPlan(
+      widths.flatMap((width) =>
+        COMPARE_CHECKS.map((check) => ({ check, scope: { kind: 'viewport', width, height } })),
+      ),
+    );
   }
 
   recordCompleted(viewports: readonly StructuralDiff[], findings: readonly StructuralFinding[]) {
@@ -52,6 +55,19 @@ export class ComparisonEvaluation {
     ) {
       throw new Error('Comparison requires the complete planned viewport matrix');
     }
+    this.recordObserved(viewports, findings);
+  }
+
+  recordObserved(viewports: readonly StructuralDiff[], findings: readonly StructuralFinding[]) {
+    const observed = new Set(viewports.map((item) => item.viewport.width));
+    if (
+      observed.size !== viewports.length ||
+      viewports.some(
+        (item) => !this.widths.includes(item.viewport.width) || item.viewport.height !== this.height,
+      )
+    ) {
+      throw new Error('Unexpected observed comparison viewport');
+    }
     const introduced = findings.filter((item) => item.direction === 'introduced');
     if (
       introduced.some(
@@ -63,16 +79,26 @@ export class ComparisonEvaluation {
     ) {
       throw new Error('Unexpected introduced finding or sampled width');
     }
-    for (const check of COMPARE_CHECKS) {
-      const findingIds = [
-        ...new Set(introduced.filter((item) => item.type === check).map((item) => item.id)),
-      ];
-      const request = { check, scope: { kind: 'comparison' } as const, required: true };
-      this.plan.record(
-        findingIds.length > 0
-          ? { ...request, status: 'found', findingIds }
-          : { ...request, status: 'clean' },
-      );
+    for (const width of observed) {
+      for (const check of COMPARE_CHECKS) {
+        const findingIds = [
+          ...new Set(
+            introduced
+              .filter((item) => item.type === check && item.sampledRange.widths.includes(width))
+              .map((item) => item.id),
+          ),
+        ];
+        const request = {
+          check,
+          scope: { kind: 'viewport' as const, width, height: this.height },
+          required: true,
+        };
+        this.plan.record(
+          findingIds.length > 0
+            ? { ...request, status: 'found', findingIds }
+            : { ...request, status: 'clean' },
+        );
+      }
     }
   }
 
