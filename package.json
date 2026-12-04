@@ -70,10 +70,10 @@
     "@jridgewell/trace-mapping": "0.3.31",
     "@modelcontextprotocol/server": "2.4.0",
     "@viewportable/engine": "0.1.0-rc.1",
-    "commander": "^14.0.1",
-    "picocolors": "^1.1.1",
+    "commander": "14.0.3",
+    "picocolors": "1.1.1",
     "playwright": "1.63.0",
-    "zod": "^4.6.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",

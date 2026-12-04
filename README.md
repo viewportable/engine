@@ -58,7 +58,7 @@ does not authenticate the application, provision sessions or verify database
 contents. Use separately controlled fixtures and trusted configuration.
 Full state orchestration and stronger privacy controls remain follow-up work.
 See [trusted baseline selection](docs/trusted-stored-baselines.md) for approval
-and isolation requirements. V6 coverage remains separate.
+and isolation requirements. Opt into explicit V6 coverage as described below.
 Use `viewportable compare URL --baseline-url URL` for explicit live-to-live comparison.
 This interface is not yet published to npm.
 
@@ -207,6 +207,33 @@ to:
 
 The PR body keeps links to both the red and green workflow/check evidence so the failing phase remains inspectable after the managed comment updates in place.
 
+## Explicit evaluation coverage (V6)
+
+V5 remains the default. Opt into V6 when a consumer needs requested, evaluated
+and unavailable checks, including the reason for missing required evaluation.
+
+```bash
+viewportable scan http://localhost:3000 --evidence-version 6 --json
+viewportable compare --evidence-version 6 --json
+```
+
+For MCP, pass `"evidenceVersion": "6"` to `scan` or `compare`.
+For the standalone GitHub Action, set `evidence-version: '6'`.
+App result submissions accept `evidenceVersion: "6"` and canonical evidence.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Complete clean or explicitly permitted partial evaluation without findings |
+| 1 | Findings |
+| 2 | Infrastructure failure (unchanged from V5) |
+| 3 | Required evaluation unavailable (V6 only) |
+
+Precedence is 2 > 3 > 1 > 0. Findings remain visible in mixed outcomes.
+V6 JSON stdout is canonical evidence; fresh execution directories retain the
+rich report, coverage and per-route artifacts. Follow the returned evidence
+paths instead of assuming the V5 report location. V6 does not claim coverage
+of unobserved documents or browser scopes. See [V6 evidence](docs/agent-evidence-v6.md).
+
 ## MCP transport
 
 MCP stdout is reserved for JSON-RPC frames. Console diagnostics are redirected to stderr, and scanner subprocess stdout remains isolated. Captured scanner stderr is limited to 16,384 characters plus a truncation marker. Setup failures preserve exit code 2 and canonical evidence. The packed acceptance suite checks raw stdout throughout actual tool calls.
@@ -241,7 +268,21 @@ npm pack --workspace @viewportable/engine --pack-destination .release
 npm pack --pack-destination .release
 ```
 
-In a separate test project install the two resulting tarballs together (Engine first in the argument list). Do not rely on the unpublished registry version. For local development inside the repository, npm workspace links resolve the exact Engine dependency. A future prerelease must publish the tested Engine version before the matching CLI and repeat the packed tests against registry installations. Both manifests remain private until publication is separately approved.
+In a separate test project install the two resulting tarballs together (Engine first in the argument list).
+
+```bash
+# Replace /absolute/path/to/engine with the checkout that produced the tarballs.
+mkdir viewportable-trial
+cd viewportable-trial
+npm init -y
+npm install /absolute/path/to/engine/.release/viewportable-engine-0.1.0-rc.1.tgz /absolute/path/to/engine/.release/viewportable-0.1.0-rc.1.tgz
+npx --no-install viewportable install chromium
+npx --no-install viewportable doctor
+npx --no-install viewportable scan http://localhost:3000 --evidence-version 6 --json
+```
+
+Start your application separately before scanning. Review the returned report and exit code.
+ Do not rely on the unpublished registry version. For local development inside the repository, npm workspace links resolve the exact Engine dependency. A future prerelease must publish the tested Engine version before the matching CLI and repeat the packed tests against registry installations. Both manifests remain private until publication is separately approved.
 
 ## Use it from coding agents with MCP
 

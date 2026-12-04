@@ -19,6 +19,28 @@ async function requireFile(relativePath) {
 
 const packageJson = JSON.parse(await read('package.json'));
 const engine = JSON.parse(await read('packages/engine/package.json'));
+const lock = JSON.parse(await read('package-lock.json'));
+
+for (const [key, manifest] of [
+  ['', packageJson],
+  ['packages/engine', engine],
+]) {
+  const locked = lock.packages[key];
+  if (!locked || locked.version !== manifest.version) {
+    throw new Error('Release manifest version does not match lockfile: ' + manifest.name);
+  }
+  for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
+    const resolved =
+      name === engine.name ? lock.packages['packages/engine'] : lock.packages['node_modules/' + name];
+    if (
+      locked.dependencies?.[name] !== version ||
+      resolved?.version !== version ||
+      !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)
+    ) {
+      throw new Error('Release runtime dependency must match exact locked version: ' + name);
+    }
+  }
+}
 
 if (
   engine.name !== '@viewportable/engine' ||
