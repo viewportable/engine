@@ -17,6 +17,7 @@ export async function persistPartialScanEvidence(
   completed: EngineResults,
   coverage: EvaluationCoverageV6,
   error: string,
+  infrastructureFailure = true,
 ) {
   if (!error.trim()) throw new Error('Partial scan requires an execution error');
   const validCoverage = EvaluationCoverageV6Schema.parse(coverage);
@@ -57,7 +58,14 @@ export async function persistPartialScanEvidence(
   const reportPath = path.join(directory, PARTIAL_SCAN_FILENAME);
   const evidence = AgentEvidenceV6Schema.parse({
     ...buildCanonicalAgentEvidenceV6(
-      { mode: 'scan', exitCode: 2, outcome: 'infra_failure', reportPath, report, stderr: error },
+      {
+        mode: 'scan',
+        exitCode: infrastructureFailure ? 2 : failed > 0 ? 1 : 0,
+        outcome: infrastructureFailure ? 'infra_failure' : failed > 0 ? 'findings' : 'clean',
+        reportPath,
+        report,
+        stderr: error,
+      },
       validCoverage,
     ),
     evidence: { reportPath, format: 'results.partial.v1' },

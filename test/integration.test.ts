@@ -1184,7 +1184,7 @@ describe('Viewportable CLI', () => {
     expect(unknown.stderr).toContain('Unsupported evidence version');
   });
 
-  it('returns canonical V6 JSON for a partial scan while retaining exit 2', async () => {
+  it('returns canonical V6 JSON and exit 3 for unavailable required scan evaluation', async () => {
     const out = await makeOutDir();
     const result = await runCli('partial-scan-later-document.html', [
       '--widths',
@@ -1198,10 +1198,11 @@ describe('Viewportable CLI', () => {
       '6',
       '--json',
     ]);
-    expect(result.code).toBe(2);
+    expect(result.code).toBe(3);
     expect(JSON.parse(result.stdout)).toMatchObject({
       schemaVersion: 'viewportable.agent-evidence.v6',
-      exitCode: 2,
+      exitCode: 3,
+      outcome: 'required_evaluation_unavailable',
       coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
       evidence: { format: 'results.partial.v1' },
       findings: expect.arrayContaining([expect.objectContaining({ type: 'horizontal-overflow' })]),

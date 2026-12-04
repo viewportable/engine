@@ -17,8 +17,41 @@ export const SCAN_VIEWPORT_CHECKS = [
   'fixed-content-occlusion',
 ] as const;
 
-type ViewportCheck = (typeof SCAN_VIEWPORT_CHECKS)[number];
-type UnavailableReason = Extract<EvaluationCheckV6, { status: 'not_evaluated' }>['reason'];
+export type ScanViewportCheck = (typeof SCAN_VIEWPORT_CHECKS)[number];
+type ViewportCheck = ScanViewportCheck;
+export type UnavailableReason = Extract<EvaluationCheckV6, { status: 'not_evaluated' }>['reason'];
+
+export function unavailableScanChecks(
+  capabilities: readonly SurfaceCapability[],
+  documentsObserved: number,
+): Map<ScanViewportCheck, UnavailableReason> {
+  const unavailable = new Map<ScanViewportCheck, UnavailableReason>();
+  const detectors = [
+    horizontalOverflowDetector,
+    fixedElementCollisionDetector,
+    fixedContentOcclusionDetector,
+  ] as const;
+  for (const [index, check] of SCAN_VIEWPORT_CHECKS.entries()) {
+    if (documentsObserved !== 1) {
+      unavailable.set(check, {
+        code: 'partial_capture',
+        message: 'Complete-only scan requires exactly one captured document',
+      });
+      continue;
+    }
+    const missing = detectors[index].requires.filter(
+      (capability) => !capabilities.includes(capability),
+    );
+    if (missing.length > 0) {
+      unavailable.set(check, {
+        code: 'missing_capability',
+        message: 'Scan lacks required capabilities: ' + missing.join(', '),
+        missingCapabilities: missing,
+      });
+    }
+  }
+  return unavailable;
+}
 
 function viewportRequest(check: ViewportCheck, width: number, height: number): EvaluationRequest {
   return { check, scope: { kind: 'viewport', width, height } };

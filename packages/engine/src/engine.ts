@@ -46,6 +46,9 @@ export { EvaluationPlan, type EvaluationRequest } from './evaluation-plan.js';
 export {
   ScanEvaluation,
   SCAN_VIEWPORT_CHECKS,
+  unavailableScanChecks,
+  type ScanViewportCheck,
+  type UnavailableReason,
   assertLegacyScanCapture,
   assertCompleteLegacyScanCoverage,
 } from './scan-evaluation.js';

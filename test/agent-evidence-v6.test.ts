@@ -13,6 +13,7 @@ import {
   ComparisonEvaluation,
   assertCompleteStructuralCapture,
   SCAN_VIEWPORT_CHECKS,
+  unavailableScanChecks,
 } from '../src/engine.js';
 import type { EngineResults, ViewportResult } from '../src/types.js';
 import { AgentEvidenceV5Schema } from '../src/contracts/agent-evidence-v5.js';
@@ -605,5 +606,24 @@ describe('Partial comparison evidence', () => {
     } finally {
       await rm(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Runtime scan capability classification', () => {
+  it('marks only the dependent detector unavailable when paint order is missing', () => {
+    const unavailable = unavailableScanChecks(['geometry', 'computed-styles', 'tree'], 1);
+    expect([...unavailable.keys()]).toEqual(['fixed-content-occlusion']);
+    expect(unavailable.get('fixed-content-occlusion')).toMatchObject({
+      code: 'missing_capability',
+      missingCapabilities: ['paint-order'],
+    });
+  });
+
+  it('does not claim primary-document-only evidence covers multiple documents', () => {
+    const unavailable = unavailableScanChecks(['geometry', 'computed-styles', 'tree'], 2);
+    expect(unavailable.size).toBe(3);
+    expect([...unavailable.values()].every((reason) => reason.code === 'partial_capture')).toBe(
+      true,
+    );
   });
 });

@@ -41,6 +41,9 @@ import {
   ScanEvaluation,
   ComparisonEvaluation,
   SCAN_VIEWPORT_CHECKS,
+  unavailableScanChecks,
+  type ScanViewportCheck,
+  type UnavailableReason,
   findBoundary,
   fixedElementCollisionDetector,
   fixedContentOcclusionDetector,
@@ -132,6 +135,7 @@ interface CapturedRootCause extends RootCauseObservation {
 }
 
 interface CaptureResult {
+  unavailable: Map<ScanViewportCheck, UnavailableReason>;
   surface: SurfaceSnapshot<LayoutNode>;
   issues: Issue[];
   suppressedIssues: Issue[];
@@ -144,6 +148,7 @@ interface RawCaptureResult {
 }
 
 class ViewportableCliError extends Error {}
+class RequiredEvaluationUnavailableError extends Error {}
 
 function parsePositiveInteger(value: string, name: string, allowZero = false): number {
   const parsed = Number(value);
@@ -501,14 +506,20 @@ async function enrichIssues(
   metrics: DocumentMetrics,
   issueIds: Map<string, string>,
   rootCauseIds: Map<string, string>,
+  unavailable: ReadonlyMap<ScanViewportCheck, UnavailableReason>,
 ): Promise<RawCaptureResult> {
   const nodes = surface.nodes;
   const { width: viewportWidth } = surface.viewport;
-  const detected = documentOverflowsHorizontally(metrics)
-    ? await runDetector(horizontalOverflowDetector, surface)
-    : [];
-  const collisions = await runDetector(fixedElementCollisionDetector, surface);
-  const occlusions = await runDetector(fixedContentOcclusionDetector, surface);
+  const detected =
+    !unavailable.has('horizontal-overflow') && documentOverflowsHorizontally(metrics)
+      ? await runDetector(horizontalOverflowDetector, surface)
+      : [];
+  const collisions = unavailable.has('fixed-element-collision')
+    ? []
+    : await runDetector(fixedElementCollisionDetector, surface);
+  const occlusions = unavailable.has('fixed-content-occlusion')
+    ? []
+    : await runDetector(fixedContentOcclusionDetector, surface);
   const grouped = groupHorizontalOverflow(nodes, surface.viewport, detected);
   const byIndex = new Map(nodes.map((node) => [node.index, node]));
   const isUnique = makePageUniquenessCheck((selector) =>
@@ -768,6 +779,7 @@ async function captureAtWidth(
   issueIds: Map<string, string>,
   rootCauseIds: Map<string, string>,
   suppressions: SuppressionRule[],
+  allowIncomplete = false,
 ): Promise<CaptureResult> {
   await stabilizeViewport(runtime.page, width, height, waitMs);
   const metrics = await getDocumentMetrics(runtime.page);
@@ -775,7 +787,11 @@ async function captureAtWidth(
     width,
     height,
   });
-  assertLegacyScanCapture(surface.capabilities, documentsObserved);
+  if (!allowIncomplete) assertLegacyScanCapture(surface.capabilities, documentsObserved);
+  const unavailable = unavailableScanChecks(surface.capabilities, documentsObserved);
+  if (unavailable.size === SCAN_VIEWPORT_CHECKS.length) {
+    return { surface, unavailable, issues: [], suppressedIssues: [], rootCauses: [] };
+  }
   const captured = await enrichIssues(
     runtime.page,
     runtime.cdp,
@@ -783,6 +799,7 @@ async function captureAtWidth(
     metrics,
     issueIds,
     rootCauseIds,
+    unavailable,
   );
   const { issues, suppressedIssues } = partitionSuppressedIssues(captured.issues, suppressions);
   const activeIssueIds = new Set(issues.map((issue) => issue.id));
@@ -799,6 +816,7 @@ async function captureAtWidth(
 
   return {
     surface,
+    unavailable,
     issues,
     suppressedIssues,
     rootCauses,
@@ -1157,7 +1175,12 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
         issueIds,
         rootCauseIds,
         options.suppressions,
+        options.evidenceVersion === '6',
       );
+      for (const [check, reason] of captured.unavailable) {
+        evaluation.recordUnavailableViewportCheck(check, width, reason);
+      }
+      if (captured.unavailable.size === SCAN_VIEWPORT_CHECKS.length) continue;
       sampleCaptures.set(width, captured);
       rootCauseObservations.push(...captured.rootCauses);
 
@@ -1170,24 +1193,39 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       };
       viewports.push(viewport);
       for (const check of SCAN_VIEWPORT_CHECKS) {
-        evaluation.recordViewportCheck(check, viewport);
+        if (!captured.unavailable.has(check)) evaluation.recordViewportCheck(check, viewport);
       }
       completedViewports.push(structuredClone(viewport));
     }
 
-    await addWrappingIssues(
-      runtime.page,
-      sampleCaptures,
-      viewports,
-      issueIds,
-      options.suppressions,
-    );
-
     if (widths.length > 1) {
-      evaluation.recordWrapping(viewports);
+      if (
+        sampleCaptures.size !== widths.length ||
+        [...sampleCaptures.values()].some(
+          (capture) => capture.unavailable.has('horizontal-overflow'),
+        )
+      ) {
+        evaluation.recordUnavailableWrapping({
+          code: 'partial_capture',
+          message: 'Wrapping requires geometry, styles and tree at every sampled width',
+        });
+      } else {
+        await addWrappingIssues(
+          runtime.page,
+          sampleCaptures,
+          viewports,
+          issueIds,
+          options.suppressions,
+        );
+        evaluation.recordWrapping(viewports);
+      }
     }
-    assertCompleteLegacyScanCoverage(evaluation.finish());
     completedViewports = structuredClone(viewports);
+    const coverage = evaluation.finish();
+    if (options.evidenceVersion === '6' && !coverage.complete) {
+      throw new RequiredEvaluationUnavailableError('Required scan evaluation unavailable');
+    }
+    assertCompleteLegacyScanCoverage(coverage);
 
     if (options.researchSmallRangeOverlap) {
       await writeSmallRangeOverlapResearch(
@@ -1394,9 +1432,11 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
   } catch (error) {
     let message = error instanceof Error ? error.message : String(error);
     if (!message.trim()) message = 'Scan execution failed';
+    let infrastructureFailure = !(error instanceof RequiredEvaluationUnavailableError);
     try {
       await closeBrowser?.();
     } catch (closeError) {
+      infrastructureFailure = true;
       message += '; browser cleanup failed: ' + String(closeError);
     }
 
@@ -1432,6 +1472,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
         },
         evaluation.finish(),
         message,
+        infrastructureFailure,
       );
       partialPath = partial.evidencePath;
       partialEvidence = partial.evidence;
