@@ -18,7 +18,10 @@ import {
 } from './contracts/project-agent-evidence-v1.js';
 
 import { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
-import { ProjectEvidenceV6Schema, type ProjectEvidenceV6 } from './contracts/project-evidence-v6.js';
+import {
+  ProjectEvidenceV6Schema,
+  type ProjectEvidenceV6,
+} from './contracts/project-evidence-v6.js';
 import { parseEvidenceVersion, type EvidenceVersion } from './contracts/write-agent-evidence.js';
 
 export interface EngineMcpOptions {
@@ -100,7 +103,10 @@ async function readV6Artifacts(outDir: string, stdout: string) {
   const root = await realpath(outDir);
   const reportPath = evidence.evidence.reportPath;
   const actualReport = await containedFile(root, reportPath);
-  const actualEvidence = await containedFile(root, join(dirname(reportPath), 'agent-evidence.json'));
+  const actualEvidence = await containedFile(
+    root,
+    join(dirname(reportPath), 'agent-evidence.json'),
+  );
   const disk = JSON.parse(await readFile(actualEvidence, 'utf8'));
   if (!isDeepStrictEqual(disk, evidence)) throw new Error('CLI and persisted V6 evidence differ');
   const report = JSON.parse(await readFile(actualReport, 'utf8')) as Record<string, unknown>;
@@ -301,7 +307,10 @@ export function canonicalMcpResult(
       if (!matchesV6Run(evidence, run)) throw new Error('Inconsistent V6 execution evidence');
       return evidence;
     } catch {
-      return unavailableV6Result(run, run.stderr || 'Missing or inconsistent V6 execution evidence');
+      return unavailableV6Result(
+        run,
+        run.stderr || 'Missing or inconsistent V6 execution evidence',
+      );
     }
   }
   if (
