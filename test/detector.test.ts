@@ -57,7 +57,7 @@ describe('detector contract', () => {
 
 describe('V6 detector evaluation adapter', () => {
   it('records missing capabilities without executing the detector', async () => {
-    const detect = vi.fn(() => [1]);
+    const detect = vi.fn<Detector<number>['detect']>(() => [1]);
     const result = await evaluateDetector(
       { id: 'pixel-check', requires: ['pixels'], detect },
       geometrySurface,
