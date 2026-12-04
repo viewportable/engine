@@ -1,3 +1,4 @@
+import { renderGitHubV6Evidence } from './github-evidence-v6.mjs';
 import { renderProjectCompare } from './github-project-compare.mjs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -29,6 +30,12 @@ export function checkConclusion(exitCode) {
 }
 
 export function renderCheckOutput(report, exitCode, agentEvidence = null) {
+  const v6 = renderGitHubV6Evidence(agentEvidence, {
+    exitCode,
+    mode: 'compare',
+    version: process.env.VIEWPORTABLE_EVIDENCE_VERSION,
+  });
+  if (v6) return { title: v6.title, summary: v6.summary };
   if (report?.mode === 'project-compare') return renderProjectCompare(report);
   const findings = Array.isArray(report?.findings) ? report.findings : [];
   const repairPolicies = canonicalRepairPolicies(agentEvidence);
@@ -155,6 +162,11 @@ export async function upsertCheckRun({
   const existing = (list?.check_runs ?? []).find(
     (check) => check.name === CHECK_RUN_NAME && check.external_id === id,
   );
+  const v6 = renderGitHubV6Evidence(agentEvidence, {
+    exitCode,
+    mode: 'compare',
+    version: process.env.VIEWPORTABLE_EVIDENCE_VERSION,
+  });
   const rendered = renderCheckOutput(report, exitCode, agentEvidence);
   const sourceAnnotations = await buildSourceAnnotations(report, { repositoryRoot });
   const output = {
@@ -166,7 +178,7 @@ export async function upsertCheckRun({
   const body = {
     name: CHECK_RUN_NAME,
     status: 'completed',
-    conclusion: checkConclusion(exitCode),
+    conclusion: v6?.conclusion ?? checkConclusion(exitCode),
     external_id: id,
     ...(detailsUrl ? { details_url: detailsUrl } : {}),
     output,

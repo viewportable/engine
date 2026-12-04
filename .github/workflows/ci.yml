@@ -611,6 +611,30 @@ jobs:
           test -z "$ARTIFACT"
           sha256sum -c .viewportable/action-project-fixture/baseline.sha256
 
+      - name: GitHub Action V6 complete scan
+        id: v6-scan
+        uses: ./
+        with:
+          url: http://127.0.0.1:4173/clean.html
+          evidence-version: '6'
+          out: .viewportable/action-v6
+          artifact-name: viewportable-action-v6
+          install-browser: 'false'
+
+      - name: Verify V6 Action evidence
+        env:
+          CODE: ${{ steps.v6-scan.outputs.exit_code }}
+          EVIDENCE: ${{ steps.v6-scan.outputs.agent_evidence_path }}
+        run: |
+          test "$CODE" = 0
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const evidence = JSON.parse(readFileSync(process.env.EVIDENCE));
+          assert.equal(evidence.schemaVersion, 'viewportable.agent-evidence.v6');
+          assert.equal(evidence.coverage.complete, true);
+          NODE
+
       - name: Verify committed baseline fixtures unchanged
         run: |
           sha256sum -c viewportable/test-baseline-fixtures.sha256
