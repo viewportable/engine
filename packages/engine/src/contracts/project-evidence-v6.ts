@@ -3,16 +3,20 @@ import { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './agent-evidence-v6
 import { normalizeProjectRoute } from '../project-route.js';
 
 export const PROJECT_SCAN_EVIDENCE_VERSION_V6 = 'viewportable.project-agent-evidence.v2' as const;
-export const PROJECT_COMPARE_EVIDENCE_VERSION_V6 = 'viewportable.project-compare-evidence.v2' as const;
+export const PROJECT_COMPARE_EVIDENCE_VERSION_V6 =
+  'viewportable.project-compare-evidence.v2' as const;
 
 const count = z.number().int().nonnegative();
-const route = z.string().min(1).refine((value) => {
-  try {
-    return !value.includes('\\') && normalizeProjectRoute(value) === value;
-  } catch {
-    return false;
-  }
-}, 'Expected a normalized origin-relative route');
+const route = z
+  .string()
+  .min(1)
+  .refine((value) => {
+    try {
+      return !value.includes('\\') && normalizeProjectRoute(value) === value;
+    } catch {
+      return false;
+    }
+  }, 'Expected a normalized origin-relative route');
 const requestedRoute = z
   .object({
     route,
@@ -43,10 +47,7 @@ const coverage = z
   })
   .strict();
 
-export function aggregateProjectEvaluation(
-  routes: readonly AgentEvidenceV6[],
-  durationMs: number,
-) {
+export function aggregateProjectEvaluation(routes: readonly AgentEvidenceV6[], durationMs: number) {
   const results = z.array(AgentEvidenceV6Schema).min(1).parse(routes);
   z.number().nonnegative().parse(durationMs);
   const countOutcome = (outcome: AgentEvidenceV6['outcome']) =>
@@ -61,14 +62,14 @@ export function aggregateProjectEvaluation(
   const partialRoutes = countOutcome('partial');
   const outcome =
     infraFailureRoutes > 0
-      ? { exitCode: 2, outcome: 'infra_failure' } as const
+      ? ({ exitCode: 2, outcome: 'infra_failure' } as const)
       : requiredUnavailableRoutes > 0
-        ? { exitCode: 3, outcome: 'required_evaluation_unavailable' } as const
+        ? ({ exitCode: 3, outcome: 'required_evaluation_unavailable' } as const)
         : findingRoutes > 0
-          ? { exitCode: 1, outcome: 'findings' } as const
+          ? ({ exitCode: 1, outcome: 'findings' } as const)
           : partialRoutes > 0
-            ? { exitCode: 0, outcome: 'partial' } as const
-            : { exitCode: 0, outcome: 'clean' } as const;
+            ? ({ exitCode: 0, outcome: 'partial' } as const)
+            : ({ exitCode: 0, outcome: 'clean' } as const);
 
   return {
     ...outcome,
@@ -134,13 +135,20 @@ export const ProjectEvidenceV6Schema = z
       requested.size !== value.requestedRoutes.length ||
       actual.size !== value.routes.length ||
       requested.size !== actual.size ||
-      value.routes.some((item) => requested.get(item.route) !== item.url || item.evidence.mode !== mode)
+      value.routes.some(
+        (item) => requested.get(item.route) !== item.url || item.evidence.mode !== mode,
+      )
     ) {
-      context.addIssue({ code: 'custom', message: 'Project route coverage does not match request' });
+      context.addIssue({
+        code: 'custom',
+        message: 'Project route coverage does not match request',
+      });
       return;
     }
     // Nested validation must not throw from safeParse when a child is invalid.
-    const parsed = z.array(AgentEvidenceV6Schema).safeParse(value.routes.map((item) => item.evidence));
+    const parsed = z
+      .array(AgentEvidenceV6Schema)
+      .safeParse(value.routes.map((item) => item.evidence));
     if (!parsed.success) return;
     const expected = aggregateProjectEvaluation(parsed.data, value.summary.durationMs);
     const equalCounts = <T extends object>(actual: T, expected: T) =>
@@ -150,9 +158,12 @@ export const ProjectEvidenceV6Schema = z
       value.outcome !== expected.outcome ||
       !equalCounts(value.summary, expected.summary) ||
       !equalCounts(value.coverage, expected.coverage) ||
-      ((expected.exitCode === 2 || expected.exitCode === 3) !== (value.error !== null))
+      (expected.exitCode === 2 || expected.exitCode === 3) !== (value.error !== null)
     ) {
-      context.addIssue({ code: 'custom', message: 'Inconsistent project evaluation outcome or totals' });
+      context.addIssue({
+        code: 'custom',
+        message: 'Inconsistent project evaluation outcome or totals',
+      });
     }
   });
 

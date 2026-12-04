@@ -189,27 +189,42 @@ describe('Project V6 evaluation coverage', () => {
 
   it('distinguishes optional partial from complete clean across routes', () => {
     const optional = payload([{ ...missing, required: false }]);
-    expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([clean]), optional]))).toMatchObject({
+    expect(
+      ProjectEvidenceV6Schema.parse(projectPayload([payload([clean]), optional])),
+    ).toMatchObject({
       exitCode: 0,
       outcome: 'partial',
     });
-    expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([found]), optional])).exitCode).toBe(1);
+    expect(
+      ProjectEvidenceV6Schema.parse(projectPayload([payload([found]), optional])).exitCode,
+    ).toBe(1);
     expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([clean])])).outcome).toBe('clean');
   });
 
   it('rejects omitted, duplicated or unexpected routes and false totals', () => {
     const valid = projectPayload([payload([clean]), payload([missing])]);
-    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, routes: valid.routes.slice(0, 1) }).success).toBe(false);
-    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, routes: [valid.routes[0], valid.routes[0]] }).success).toBe(false);
-    expect(ProjectEvidenceV6Schema.safeParse({
-      ...valid,
-      routes: [valid.routes[0], { ...valid.routes[1], route: '/unexpected' }],
-    }).success).toBe(false);
-    expect(ProjectEvidenceV6Schema.safeParse({
-      ...valid,
-      coverage: { ...valid.coverage, complete: true },
-    }).success).toBe(false);
-    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, exitCode: 0, outcome: 'clean' }).success).toBe(false);
+    expect(
+      ProjectEvidenceV6Schema.safeParse({ ...valid, routes: valid.routes.slice(0, 1) }).success,
+    ).toBe(false);
+    expect(
+      ProjectEvidenceV6Schema.safeParse({ ...valid, routes: [valid.routes[0], valid.routes[0]] })
+        .success,
+    ).toBe(false);
+    expect(
+      ProjectEvidenceV6Schema.safeParse({
+        ...valid,
+        routes: [valid.routes[0], { ...valid.routes[1], route: '/unexpected' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      ProjectEvidenceV6Schema.safeParse({
+        ...valid,
+        coverage: { ...valid.coverage, complete: true },
+      }).success,
+    ).toBe(false);
+    expect(
+      ProjectEvidenceV6Schema.safeParse({ ...valid, exitCode: 0, outcome: 'clean' }).success,
+    ).toBe(false);
     expect(() => aggregateProjectEvaluation([], 0)).toThrow('Too small');
   });
 
@@ -231,10 +246,14 @@ describe('Project V6 evaluation coverage', () => {
       })),
     };
     expect(ProjectEvidenceV6Schema.safeParse(compare).success).toBe(true);
-    expect(ProjectEvidenceV6Schema.safeParse({ ...compare, routes: valid.routes }).success).toBe(false);
-    expect(ProjectEvidenceV6Schema.safeParse({
-      ...valid,
-      routes: [{ ...valid.routes[0], evidence: v5 }],
-    }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({ ...compare, routes: valid.routes }).success).toBe(
+      false,
+    );
+    expect(
+      ProjectEvidenceV6Schema.safeParse({
+        ...valid,
+        routes: [{ ...valid.routes[0], evidence: v5 }],
+      }).success,
+    ).toBe(false);
   });
 });
