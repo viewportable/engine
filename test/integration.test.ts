@@ -1170,9 +1170,14 @@ describe('Viewportable CLI', () => {
       coverage: { requested: 3, evaluated: 3, notEvaluated: 0, complete: true },
     });
     expect(path.dirname(evidence.evidence.reportPath)).not.toBe(out);
-    const evidencePath = path.join(path.dirname(evidence.evidence.reportPath), 'agent-evidence.json');
+    const evidencePath = path.join(
+      path.dirname(evidence.evidence.reportPath),
+      'agent-evidence.json',
+    );
     expect(JSON.parse(await readFile(evidencePath, 'utf8'))).toEqual(evidence);
-    const legacyEvidence = JSON.parse(await readFile(path.join(out, 'agent-evidence.json'), 'utf8'));
+    const legacyEvidence = JSON.parse(
+      await readFile(path.join(out, 'agent-evidence.json'), 'utf8'),
+    );
     expect(legacyEvidence.schemaVersion).toBe('viewportable.agent-evidence.v5');
     const unknown = await runCli('clean.html', [...args, '--evidence-version', '7']);
     expect(unknown.code).toBe(2);

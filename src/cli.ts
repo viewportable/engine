@@ -1004,10 +1004,18 @@ function aggregateRootCauses(
 
 function printV6Coverage(evidence: AgentEvidenceV6, evidencePath: string): void {
   process.stdout.write(
-    'Evidence V6: ' + evidence.outcome + '; ' +
-      evidence.coverage.evaluated + '/' + evidence.coverage.requested +
-      ' checks evaluated; ' + evidence.coverage.notEvaluated + ' not evaluated\n' +
-      'Evidence: ' + evidencePath + '\n',
+    'Evidence V6: ' +
+      evidence.outcome +
+      '; ' +
+      evidence.coverage.evaluated +
+      '/' +
+      evidence.coverage.requested +
+      ' checks evaluated; ' +
+      evidence.coverage.notEvaluated +
+      ' not evaluated\n' +
+      'Evidence: ' +
+      evidencePath +
+      '\n',
   );
 }
 
