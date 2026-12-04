@@ -46,6 +46,10 @@ if (process.env.VIEWPORTABLE_PREFLIGHT_SKIP_BROWSER_INSTALL !== '1') {
 
 await checked('Packed package acceptance', 'npm', ['run', 'acceptance:packed']);
 await checked('Browser integration tests', 'npm', ['run', 'test:integration']);
+await checked('Stored baseline acceptance', 'node', ['scripts/stored-baseline-acceptance.mjs']);
+await checked('MCP golden agent flow', 'npm', ['run', 'golden:mcp-agent']);
+await checked('Agent repair coverage', 'npm', ['run', 'acceptance:agent-repair-coverage']);
+await checked('Scan repair coverage', 'npm', ['run', 'acceptance:scan-repair-coverage']);
 await checked('Built CLI smoke', 'npm', ['run', 'smoke']);
 await checked('Built-in broken/fixed demo', 'npm', ['run', 'demo']);
 await checked('Responsively correlation harness', 'npm', ['run', 'demo:responsively:check']);

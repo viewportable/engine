@@ -4,7 +4,14 @@ All notable changes to Viewportable Engine are documented here.
 
 ## Unreleased
 
+### Added
+
+- Stored Chromium baselines are the default comparison workflow, with explicit approved baseline updates, provenance checks, semantic-key redaction, multi-route manifests, and retained sampled comparison evidence.
+- Canonical Agent Evidence V6 adds explicit evaluation coverage, unavailable reasons, retained partial findings and exit code 3. CLI, MCP, standalone Action and App support explicit V6 negotiation, including project aggregation. V5 remains the default; exit code 2 retains its infrastructure meaning.
+
 ### Changed
+
+- Lock direct runtime dependency declarations to the versions already resolved by the verified lockfile; no package resolution changes.
 
 - Standardize the active CLI/package, configuration, output, workflow and MCP names on Viewportable; preserve historical release evidence and read-only legacy configuration support.
 
