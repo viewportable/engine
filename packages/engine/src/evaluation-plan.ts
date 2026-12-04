@@ -20,9 +20,10 @@ export class EvaluationPlan {
   private readonly observed = new Map<string, EvaluationCheckV6>();
 
   constructor(requests: readonly EvaluationRequest[]) {
-    this.requested = z.array(RequestedCheckV6Schema).min(1).parse(
-      requests.map((request) => ({ ...request, required: request.required ?? true })),
-    );
+    this.requested = z
+      .array(RequestedCheckV6Schema)
+      .min(1)
+      .parse(requests.map((request) => ({ ...request, required: request.required ?? true })));
     for (const item of this.requested) {
       const key = evaluationCheckKey(item);
       if (this.expected.has(key)) {
