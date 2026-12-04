@@ -10,6 +10,13 @@ import {
   type EvaluationCheckV6,
 } from '../src/contracts/agent-evidence-v6.js';
 
+import {
+  aggregateProjectEvaluation,
+  PROJECT_SCAN_EVIDENCE_VERSION_V6,
+  PROJECT_COMPARE_EVIDENCE_VERSION_V6,
+  ProjectEvidenceV6Schema,
+} from '../src/contracts/project-evidence-v6.js';
+
 const clean: EvaluationCheckV6 = {
   check: 'horizontal-overflow',
   scope: { kind: 'viewport', width: 390, height: 900 },
@@ -146,5 +153,88 @@ describe('Canonical Agent Evidence V6 foundation', () => {
       additionalProperties: false,
       properties: { schemaVersion: { const: AGENT_EVIDENCE_SCHEMA_VERSION_V6 } },
     });
+  });
+});
+
+function projectPayload(results: ReturnType<typeof payload>[]) {
+  const requestedRoutes = results.map((_, index) => ({
+    route: '/route-' + index,
+    url: 'https://example.test/route-' + index,
+  }));
+  const aggregate = aggregateProjectEvaluation(results, 42);
+  return {
+    ...aggregate,
+    schemaVersion: PROJECT_SCAN_EVIDENCE_VERSION_V6,
+    mode: 'project-scan',
+    requestedRoutes,
+    routes: requestedRoutes.map((item, index) => ({ ...item, evidence: results[index] })),
+    evidence: { reportPath: 'project.json', format: 'project-results.v1' },
+    error: aggregate.exitCode === 2 || aggregate.exitCode === 3 ? 'Project incomplete' : null,
+  };
+}
+
+describe('Project V6 evaluation coverage', () => {
+  it('aggregates mixed routes without discarding findings', () => {
+    const valid = projectPayload([payload([found]), payload([missing]), payload([clean])]);
+    expect(ProjectEvidenceV6Schema.parse(valid)).toMatchObject({
+      exitCode: 3,
+      outcome: 'required_evaluation_unavailable',
+      summary: { routesRequested: 3, findingCount: 1, requiredUnavailableRoutes: 1 },
+      coverage: { requested: 3, evaluated: 2, notEvaluated: 1, complete: false },
+    });
+    expect(valid.routes[0]?.evidence.findings).toEqual(v5.findings);
+    const failed = projectPayload([payload([found]), payload([missing]), payload([missing], true)]);
+    expect(ProjectEvidenceV6Schema.parse(failed).exitCode).toBe(2);
+  });
+
+  it('distinguishes optional partial from complete clean across routes', () => {
+    const optional = payload([{ ...missing, required: false }]);
+    expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([clean]), optional]))).toMatchObject({
+      exitCode: 0,
+      outcome: 'partial',
+    });
+    expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([found]), optional])).exitCode).toBe(1);
+    expect(ProjectEvidenceV6Schema.parse(projectPayload([payload([clean])])).outcome).toBe('clean');
+  });
+
+  it('rejects omitted, duplicated or unexpected routes and false totals', () => {
+    const valid = projectPayload([payload([clean]), payload([missing])]);
+    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, routes: valid.routes.slice(0, 1) }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, routes: [valid.routes[0], valid.routes[0]] }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({
+      ...valid,
+      routes: [valid.routes[0], { ...valid.routes[1], route: '/unexpected' }],
+    }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({
+      ...valid,
+      coverage: { ...valid.coverage, complete: true },
+    }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({ ...valid, exitCode: 0, outcome: 'clean' }).success).toBe(false);
+    expect(() => aggregateProjectEvaluation([], 0)).toThrow('Too small');
+  });
+
+  it('keeps project scan and stored project comparison modes distinct', () => {
+    const valid = projectPayload([payload([clean])]);
+    const compare = {
+      ...valid,
+      schemaVersion: PROJECT_COMPARE_EVIDENCE_VERSION_V6,
+      mode: 'project-compare',
+      baselineMode: 'stored',
+      evidence: { reportPath: 'compare.json', format: 'project-compare-results.v1' },
+      routes: valid.routes.map((item) => ({
+        ...item,
+        evidence: {
+          ...item.evidence,
+          mode: 'compare',
+          evidence: { reportPath: 'diff.json', format: 'structural-diff.v1' },
+        },
+      })),
+    };
+    expect(ProjectEvidenceV6Schema.safeParse(compare).success).toBe(true);
+    expect(ProjectEvidenceV6Schema.safeParse({ ...compare, routes: valid.routes }).success).toBe(false);
+    expect(ProjectEvidenceV6Schema.safeParse({
+      ...valid,
+      routes: [{ ...valid.routes[0], evidence: v5 }],
+    }).success).toBe(false);
   });
 });

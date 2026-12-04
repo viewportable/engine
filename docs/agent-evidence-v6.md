@@ -22,4 +22,8 @@ Precedence: 2 > 3 > 1 > 0. Findings and their V5 source/repair evidence remain v
 
 ## Remaining migration
 
-Project V6 envelopes, real detector/capture coverage instrumentation, required-scope planning, explicit version selection, fail-closed V5 behavior, CLI/MCP/Action/App propagation, compatibility and mixed-scope acceptance are separate implementation steps. Do not enable V6 or publish until the coordinated contract is verified. Historical V5 and immutable release tags are unchanged.
+Real detector/capture coverage instrumentation, required-scope planning, explicit version selection, fail-closed V5 behavior, CLI/MCP/Action/App propagation, compatibility and mixed-scope acceptance are separate implementation steps. Do not enable V6 or publish until the coordinated contract is verified. Historical V5 and immutable release tags are unchanged.
+
+## Project envelopes
+
+Project scan and stored project comparison use new v2 project envelope identifiers with nested V6 evidence. The request route list and actual route results must match exactly, including URLs and mode. Missing routes must have explicit unavailable or infrastructure evidence rather than disappearing from the result. Per-route findings and named missing checks remain intact; the project summary aggregates counts and applies the same outcome precedence. Route outcome buckets are mutually exclusive, so findingCount can be nonzero even when a route belongs to a higher-priority failure bucket. The old project v1 schemas remain unchanged. Execution is not yet wired to these contracts.

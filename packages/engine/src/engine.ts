@@ -27,3 +27,4 @@ export {
   type ProjectAgentEvidenceV1,
 } from './contracts/project-agent-evidence-v1.js';
 export { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
+export { ProjectEvidenceV6Schema, type ProjectEvidenceV6 } from './contracts/project-evidence-v6.js';
