@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EvaluationPlan } from '../src/engine.js';
+import {
+  buildCanonicalAgentEvidenceV6,
+  EvaluationPlan,
+  ScanEvaluation,
+  SCAN_VIEWPORT_CHECKS,
+} from '../src/engine.js';
+import type { ViewportResult } from '../src/types.js';
 import { AgentEvidenceV5Schema } from '../src/contracts/agent-evidence-v5.js';
 import { buildCanonicalAgentEvidenceV5 } from '../src/contracts/build-agent-evidence-v5.js';
 import {
@@ -318,5 +324,74 @@ describe('V6 evaluation plan', () => {
     request.check = 'changed';
     ids.push('injected');
     expect(plan.finish().checks).toEqual([found]);
+  });
+});
+
+describe('Scan evaluation reconciliation', () => {
+  const viewport = (width: number): ViewportResult => ({
+    width,
+    height: 900,
+    status: 'pass',
+    issues: [],
+    suppressedIssues: [],
+  });
+
+  it('requires explicit completion for each detector and cross-width wrapping', () => {
+    const scan = new ScanEvaluation([390, 768], 900);
+    for (const check of SCAN_VIEWPORT_CHECKS) {
+      scan.recordViewportCheck(check, viewport(390));
+      scan.recordViewportCheck(check, viewport(768));
+    }
+    expect(scan.finish()).toMatchObject({ requested: 7, evaluated: 6, complete: false });
+    expect(() => scan.recordWrapping([viewport(390)])).toThrow('complete planned viewport set');
+    scan.recordWrapping([viewport(390), viewport(768)]);
+    expect(resolveEvaluationOutcome(scan.finish())).toEqual({ exitCode: 0, outcome: 'clean' });
+  });
+
+  it('keeps unavailable paint order distinct from successfully evaluated checks', () => {
+    const scan = new ScanEvaluation([390], 900);
+    scan.recordViewportCheck('horizontal-overflow', viewport(390));
+    scan.recordViewportCheck('fixed-element-collision', viewport(390));
+    scan.recordUnavailableViewportCheck('fixed-content-occlusion', 390, {
+      code: 'missing_capability',
+      message: 'Paint order unavailable',
+      missingCapabilities: ['paint-order'],
+    });
+    expect(resolveEvaluationOutcome(scan.finish())).toEqual({
+      exitCode: 3,
+      outcome: 'required_evaluation_unavailable',
+    });
+  });
+
+  it('builds canonical V6 without converting unavailable required work to V5 clean', () => {
+    const scan = new ScanEvaluation([390], 900);
+    for (const check of SCAN_VIEWPORT_CHECKS) {
+      if (check === 'fixed-content-occlusion') {
+        scan.recordUnavailableViewportCheck(check, 390, {
+          code: 'missing_capability',
+          message: 'Paint order unavailable',
+          missingCapabilities: ['paint-order'],
+        });
+      } else {
+        scan.recordViewportCheck(check, viewport(390));
+      }
+    }
+    const result = buildCanonicalAgentEvidenceV6(
+      {
+        mode: 'scan',
+        exitCode: 0,
+        outcome: 'clean',
+        reportPath: 'results.json',
+        stderr: '',
+        report: { summary: { viewportsChecked: 1 }, viewports: [viewport(390)] },
+      },
+      scan.finish(),
+    );
+    expect(result).toMatchObject({
+      exitCode: 3,
+      outcome: 'required_evaluation_unavailable',
+      coverage: { requested: 3, evaluated: 2, notEvaluated: 1 },
+    });
+    expect(AgentEvidenceV5Schema.safeParse(result).success).toBe(false);
   });
 });
