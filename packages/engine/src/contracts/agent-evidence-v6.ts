@@ -57,11 +57,11 @@ export const RequestedCheckV6Schema = z
 
 export const EvaluationCheckV6Schema = z.discriminatedUnion('status', [
   RequestedCheckV6Schema.extend({ status: z.literal('clean') }),
-  check.extend({
+  RequestedCheckV6Schema.extend({
     status: z.literal('found'),
     findingIds: z.array(z.string().min(1)).min(1),
   }),
-  check.extend({ status: z.literal('not_evaluated'), reason: unavailableReason }),
+  RequestedCheckV6Schema.extend({ status: z.literal('not_evaluated'), reason: unavailableReason }),
 ]);
 
 export type RequestedCheckV6 = z.infer<typeof RequestedCheckV6Schema>;
