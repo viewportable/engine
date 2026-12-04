@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EvaluationPlan } from '../src/engine.js';
 import { AgentEvidenceV5Schema } from '../src/contracts/agent-evidence-v5.js';
 import { buildCanonicalAgentEvidenceV5 } from '../src/contracts/build-agent-evidence-v5.js';
 import {
@@ -255,5 +256,67 @@ describe('Project V6 evaluation coverage', () => {
         routes: [{ ...valid.routes[0], evidence: v5 }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('V6 evaluation plan', () => {
+  it('defaults requests to required and preserves findings when work is missing', () => {
+    const plan = new EvaluationPlan([
+      { check: clean.check, scope: clean.scope },
+      { check: missing.check, scope: missing.scope },
+    ]);
+    plan.record(found);
+    const coverage = plan.finish();
+    expect(coverage).toMatchObject({
+      requested: 2,
+      evaluated: 1,
+      notEvaluated: 1,
+      complete: false,
+      checks: [
+        found,
+        {
+          check: missing.check,
+          required: true,
+          status: 'not_evaluated',
+          reason: { code: 'infrastructure_failure' },
+        },
+      ],
+    });
+    expect(resolveEvaluationOutcome(coverage).exitCode).toBe(2);
+  });
+
+  it('distinguishes explicitly optional unavailable work from missing results', () => {
+    const plan = new EvaluationPlan([
+      { check: clean.check, scope: clean.scope },
+      { check: missing.check, scope: missing.scope, required: false },
+    ]);
+    plan.record(clean);
+    plan.record({ ...missing, required: false });
+    expect(resolveEvaluationOutcome(plan.finish())).toEqual({
+      exitCode: 0,
+      outcome: 'partial',
+    });
+  });
+
+  it('rejects duplicated, unexpected and weakened evaluations', () => {
+    const request = { check: clean.check, scope: clean.scope };
+    expect(() => new EvaluationPlan([request, request])).toThrow('Duplicate requested');
+    expect(() => new EvaluationPlan([])).toThrow('Too small');
+    const plan = new EvaluationPlan([request]);
+    expect(() => plan.record(missing)).toThrow('Unexpected evaluation result');
+    expect(() => plan.record({ ...clean, required: false })).toThrow('changed required policy');
+    plan.record(clean);
+    expect(() => plan.record(clean)).toThrow('Duplicate evaluation result');
+    expect(resolveEvaluationOutcome(plan.finish())).toEqual({ exitCode: 0, outcome: 'clean' });
+  });
+
+  it('keeps an independent copy of the original request and reported evidence', () => {
+    const request = { check: found.check, scope: { ...found.scope } };
+    const plan = new EvaluationPlan([request]);
+    const ids = ['issue-1'];
+    plan.record({ ...found, findingIds: ids });
+    request.check = 'changed';
+    ids.push('injected');
+    expect(plan.finish().checks).toEqual([found]);
   });
 });

@@ -42,3 +42,4 @@ export {
   ProjectEvidenceV6Schema,
   type ProjectEvidenceV6,
 } from './contracts/project-evidence-v6.js';
+export { EvaluationPlan, type EvaluationRequest } from './evaluation-plan.js';

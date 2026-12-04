@@ -47,7 +47,7 @@ const unavailableReason = z.discriminatedUnion('code', [
     })
     .strict(),
 ]);
-const check = z
+export const RequestedCheckV6Schema = z
   .object({
     check: z.string().min(1),
     scope,
@@ -56,7 +56,7 @@ const check = z
   .strict();
 
 export const EvaluationCheckV6Schema = z.discriminatedUnion('status', [
-  check.extend({ status: z.literal('clean') }),
+  RequestedCheckV6Schema.extend({ status: z.literal('clean') }),
   check.extend({
     status: z.literal('found'),
     findingIds: z.array(z.string().min(1)).min(1),
@@ -64,7 +64,19 @@ export const EvaluationCheckV6Schema = z.discriminatedUnion('status', [
   check.extend({ status: z.literal('not_evaluated'), reason: unavailableReason }),
 ]);
 
+export type RequestedCheckV6 = z.infer<typeof RequestedCheckV6Schema>;
+
 export type EvaluationCheckV6 = z.infer<typeof EvaluationCheckV6Schema>;
+
+export function evaluationCheckKey(item: RequestedCheckV6): string {
+  const scope = item.scope;
+  return JSON.stringify([
+    item.check,
+    scope.kind,
+    scope.kind === 'viewport' ? scope.width : null,
+    scope.kind === 'viewport' ? scope.height : null,
+  ]);
+}
 
 export const EvaluationCoverageV6Schema = z
   .object({
@@ -77,15 +89,7 @@ export const EvaluationCoverageV6Schema = z
   .strict()
   .superRefine((coverage, context) => {
     const missing = coverage.checks.filter((item) => item.status === 'not_evaluated').length;
-    const keys = coverage.checks.map((item) => {
-      const scope = item.scope;
-      return JSON.stringify([
-        item.check,
-        scope.kind,
-        scope.kind === 'viewport' ? scope.width : null,
-        scope.kind === 'viewport' ? scope.height : null,
-      ]);
-    });
+    const keys = coverage.checks.map(evaluationCheckKey);
     if (
       new Set(keys).size !== keys.length ||
       coverage.requested !== coverage.checks.length ||
