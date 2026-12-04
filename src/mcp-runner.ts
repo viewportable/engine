@@ -2,10 +2,12 @@ import {
   ProjectCompareEvidenceV1Schema,
   type ProjectCompareEvidenceV1,
 } from '@viewportable/engine/contracts/project-compare-evidence-v1';
-import type { EngineMcpRun } from '@viewportable/engine/execution';
+import type { EngineMcpRun as LegacyEngineRun } from '@viewportable/engine/execution';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import * as z from 'zod/v4';
 import { fileURLToPath } from 'node:url';
 import { createMcpDiagnostics } from './mcp-diagnostics.js';
 import { AgentEvidenceV5Schema, type AgentEvidenceV5 } from './contracts/agent-evidence-v5.js';
@@ -15,7 +17,12 @@ import {
   type ProjectAgentEvidenceV1,
 } from './contracts/project-agent-evidence-v1.js';
 
+import { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
+import { ProjectEvidenceV6Schema, type ProjectEvidenceV6 } from './contracts/project-evidence-v6.js';
+import { parseEvidenceVersion, type EvidenceVersion } from './contracts/write-agent-evidence.js';
+
 export interface EngineMcpOptions {
+  evidenceVersion?: EvidenceVersion;
   widths?: number[];
   height?: number;
   waitMs?: number;
@@ -28,12 +35,93 @@ export interface EngineMcpOptions {
   changedFiles?: string[];
 }
 
-export type { EngineMcpRun } from '@viewportable/engine/execution';
+export type EngineMcpRun = LegacyEngineRun & { evidenceVersion?: EvidenceVersion };
+
+export const McpExecutionErrorSchema = z
+  .object({
+    schemaVersion: z.literal('viewportable.mcp-execution-error.v1'),
+    mode: z.enum(['scan', 'compare']),
+    outcome: z.literal('infra_failure'),
+    exitCode: z.literal(2),
+    requestedEvidenceVersion: z.literal('6'),
+    error: z.string().min(1),
+    remediation: z.string().min(1),
+  })
+  .strict();
+
+type McpExecutionError = z.infer<typeof McpExecutionErrorSchema>;
 
 export type CanonicalMcpResult =
   | AgentEvidenceV5
   | ProjectAgentEvidenceV1
-  | ProjectCompareEvidenceV1;
+  | ProjectCompareEvidenceV1
+  | AgentEvidenceV6
+  | ProjectEvidenceV6
+  | McpExecutionError;
+
+function parseV6Evidence(value: unknown): AgentEvidenceV6 | ProjectEvidenceV6 {
+  const single = AgentEvidenceV6Schema.safeParse(value);
+  if (single.success) return single.data;
+  return ProjectEvidenceV6Schema.parse(value);
+}
+
+function matchesV6Run(evidence: AgentEvidenceV6 | ProjectEvidenceV6, run: EngineMcpRun): boolean {
+  return (
+    (evidence.mode === run.mode || evidence.mode === 'project-' + run.mode) &&
+    evidence.exitCode === run.exitCode &&
+    evidence.evidence.reportPath === run.reportPath &&
+    run.report !== null
+  );
+}
+
+function unavailableV6Result(run: EngineMcpRun, error: string): McpExecutionError {
+  return McpExecutionErrorSchema.parse({
+    schemaVersion: 'viewportable.mcp-execution-error.v1',
+    mode: run.mode,
+    outcome: 'infra_failure',
+    exitCode: 2,
+    requestedEvidenceVersion: '6',
+    error,
+    remediation: 'Check scanner diagnostics, configuration and artifact storage before retrying.',
+  });
+}
+
+async function containedFile(root: string, file: string): Promise<string> {
+  const actual = await realpath(file);
+  const fromRoot = relative(root, actual);
+  if (!fromRoot || isAbsolute(fromRoot) || fromRoot === '..' || fromRoot.startsWith('..' + sep)) {
+    throw new Error('Evidence path is outside the current MCP execution');
+  }
+  return actual;
+}
+
+async function readV6Artifacts(outDir: string, stdout: string) {
+  const evidence = parseV6Evidence(JSON.parse(stdout));
+  const root = await realpath(outDir);
+  const reportPath = evidence.evidence.reportPath;
+  const actualReport = await containedFile(root, reportPath);
+  const actualEvidence = await containedFile(root, join(dirname(reportPath), 'agent-evidence.json'));
+  const disk = JSON.parse(await readFile(actualEvidence, 'utf8'));
+  if (!isDeepStrictEqual(disk, evidence)) throw new Error('CLI and persisted V6 evidence differ');
+  const report = JSON.parse(await readFile(actualReport, 'utf8')) as Record<string, unknown>;
+  if (!report || typeof report !== 'object' || Array.isArray(report)) {
+    throw new Error('Missing V6 execution report');
+  }
+  if ('routes' in evidence) {
+    for (const route of evidence.routes) {
+      const routeReport = route.evidence.evidence.reportPath;
+      await containedFile(root, routeReport);
+      const routeEvidence = await containedFile(
+        root,
+        join(dirname(routeReport), 'agent-evidence.json'),
+      );
+      if (!isDeepStrictEqual(JSON.parse(await readFile(routeEvidence, 'utf8')), route.evidence)) {
+        throw new Error('Persisted V6 route evidence differs');
+      }
+    }
+  }
+  return { agentEvidence: evidence, reportPath, report };
+}
 
 function cliPath(): string {
   return fileURLToPath(new URL('./cli.mjs', import.meta.url));
@@ -73,6 +161,11 @@ export function buildEngineArgs({
   args.push('--out', outDir);
 
   if (baselineUrl) args.push('--baseline-url', baselineUrl);
+  if (options.evidenceVersion !== undefined) {
+    const version = parseEvidenceVersion(options.evidenceVersion);
+    args.push('--evidence-version', version);
+    if (version === '6') args.push('--json');
+  }
   appendCommonArgs(args, options);
   return args;
 }
@@ -112,10 +205,15 @@ export async function runEngineForMcp({
       ...process.env,
       NO_COLOR: '1',
     },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', options.evidenceVersion === '6' ? 'pipe' : 'ignore', 'pipe'],
   });
 
   const diagnostics = createMcpDiagnostics();
+  const canonicalOutput = createMcpDiagnostics(32 * 1024 * 1024);
+  child.stdout?.setEncoding('utf8');
+  child.stdout?.on('data', (chunk: string) => {
+    canonicalOutput.append(chunk);
+  });
   child.stderr?.setEncoding('utf8');
   child.stderr?.on('data', (chunk: string) => {
     diagnostics.append(chunk);
@@ -128,6 +226,35 @@ export async function runEngineForMcp({
     });
     child.once('close', (code) => resolveExit(code ?? 2));
   });
+
+  if (options.evidenceVersion === '6') {
+    try {
+      const artifacts = await readV6Artifacts(outDir, canonicalOutput.text());
+      const execution: EngineMcpRun = {
+        mode,
+        exitCode,
+        outcome: outcome(exitCode),
+        stderr: diagnostics.text(),
+        evidenceVersion: '6',
+        ...artifacts,
+      };
+      if (!matchesV6Run(artifacts.agentEvidence, execution)) {
+        throw new Error('V6 evidence does not match scanner mode or exit code');
+      }
+      return execution;
+    } catch (error) {
+      diagnostics.append('\nV6 evidence unavailable: ' + String(error));
+      return {
+        mode,
+        exitCode: 2,
+        outcome: 'infra_failure',
+        evidenceVersion: '6',
+        reportPath: join(outDir, defaultResultName),
+        report: null,
+        stderr: diagnostics.text(),
+      };
+    }
+  }
 
   let reportPath = join(outDir, defaultResultName);
   const projectResultName =
@@ -164,7 +291,34 @@ export async function runEngineForMcp({
   };
 }
 
-export function canonicalMcpResult(run: EngineMcpRun): CanonicalMcpResult {
+export function canonicalMcpResult(
+  run: EngineMcpRun,
+  version: EvidenceVersion = run.evidenceVersion ?? '5',
+): CanonicalMcpResult {
+  if (version === '6') {
+    try {
+      const evidence = parseV6Evidence(run.agentEvidence);
+      if (!matchesV6Run(evidence, run)) throw new Error('Inconsistent V6 execution evidence');
+      return evidence;
+    } catch {
+      return unavailableV6Result(run, run.stderr || 'Missing or inconsistent V6 execution evidence');
+    }
+  }
+  if (
+    ![0, 1, 2].includes(run.exitCode) ||
+    (run.agentEvidence !== undefined &&
+      !AgentEvidenceV5Schema.safeParse(run.agentEvidence).success &&
+      !ProjectAgentEvidenceV1Schema.safeParse(run.agentEvidence).success &&
+      !ProjectCompareEvidenceV1Schema.safeParse(run.agentEvidence).success)
+  ) {
+    return buildCanonicalAgentEvidenceV5({
+      ...run,
+      exitCode: 2,
+      outcome: 'infra_failure',
+      report: null,
+      stderr: 'Unsupported or inconsistent legacy evidence version',
+    });
+  }
   const projectCompare = ProjectCompareEvidenceV1Schema.safeParse(run.agentEvidence);
   if (
     projectCompare.success &&
@@ -191,16 +345,55 @@ export function canonicalMcpResult(run: EngineMcpRun): CanonicalMcpResult {
   }
 
   const project = ProjectAgentEvidenceV1Schema.safeParse(run.agentEvidence);
-  if (project.success) return project.data;
+  if (project.success && run.mode === 'scan' && project.data.exitCode === run.exitCode) {
+    return project.data;
+  }
 
   const v5 = AgentEvidenceV5Schema.safeParse(run.agentEvidence);
-  if (v5.success) return v5.data;
+  if (v5.success && v5.data.mode === run.mode && v5.data.exitCode === run.exitCode) {
+    return v5.data;
+  }
+  if (run.agentEvidence !== undefined) {
+    return buildCanonicalAgentEvidenceV5({
+      ...run,
+      exitCode: 2,
+      outcome: 'infra_failure',
+      report: null,
+      stderr: 'Inconsistent legacy execution evidence',
+    });
+  }
 
   return buildCanonicalAgentEvidenceV5(run);
 }
 
 export function mcpTextSummary(result: CanonicalMcpResult): string {
+  if (result.schemaVersion === 'viewportable.mcp-execution-error.v1') {
+    return 'Viewportable ' + result.mode + ': ' + result.error + '; ' + result.remediation;
+  }
   const evidencePath = result.evidence.reportPath;
+  if ('coverage' in result) {
+    const next =
+      result.exitCode === 3
+        ? '; inspect unavailable checks and supported capture scope'
+        : result.exitCode === 2
+          ? '; inspect infrastructure diagnostics before retrying'
+          : '';
+    return (
+      'Viewportable ' +
+      result.mode +
+      ': ' +
+      result.outcome +
+      '; ' +
+      result.summary.findingCount +
+      ' finding(s); ' +
+      result.coverage.evaluated +
+      '/' +
+      result.coverage.requested +
+      ' checks evaluated; evidence: ' +
+      evidencePath +
+      next
+    );
+  }
 
   if (result.mode === 'project-compare') {
     return (

@@ -206,6 +206,63 @@ try {
   assert(Array.isArray(fixed.findings), 'fixed: findings is not an array');
   assert(fixed.findings.length === 0, `fixed: expected 0 findings, got ${fixed.findings.length}`);
 
+  const v6Options = {
+    url: candidateFixture.url,
+    widths: [390, 768],
+    height: 900,
+    waitMs: 200,
+    boundary: false,
+    evidenceVersion: '6',
+    outBase: evidenceRoot,
+  };
+  candidateHtml = baselineHtml.replace(
+    '</body>',
+    `<div id="wide" style="width:500px">Overflow</div>
+      <script>
+        const wide = matchMedia('(min-width: 600px)');
+        function updateDocument() {
+          if (!wide.matches || document.querySelector('iframe')) return;
+          const frame = document.createElement('iframe');
+          frame.srcdoc = '<!doctype html><p>Additional document</p>';
+          document.body.append(frame);
+        }
+        wide.addEventListener('change', updateDocument);
+        updateDocument();
+      </script></body>`,
+  );
+  const partialCall = await client.callTool(
+    { name: 'scan', arguments: v6Options },
+    { timeout: 120_000 },
+  );
+  assert(partialCall.isError === true, 'V6 unavailable evaluation must be an MCP error');
+  const partial = partialCall.structuredContent;
+  assert(partial?.schemaVersion === 'viewportable.agent-evidence.v6', 'Missing V6 evidence');
+  assert(partial.exitCode === 3, 'V6 expected required unavailable exit 3');
+  assert(partial.coverage.evaluated === 3, 'V6 expected three completed checks');
+  assert(partial.coverage.requested === 7, 'V6 expected seven requested checks');
+  assert(
+    partial.findings.some((finding) => finding.type === 'horizontal-overflow'),
+    'V6 partial findings must survive MCP error',
+  );
+  candidateHtml = fixedCandidate(baselineHtml);
+  const cleanV6 = structured(
+    await client.callTool(
+      {
+        name: 'compare',
+        arguments: {
+          baselineUrl: baselineFixture.url,
+          candidateUrl: candidateFixture.url,
+          widths,
+          boundary: false,
+          evidenceVersion: '6',
+          outBase: evidenceRoot,
+        },
+      },
+      { timeout: 120_000 },
+    ),
+    'V6 repaired',
+  );
+  assert(cleanV6.exitCode === 0 && cleanV6.coverage.complete, 'V6 complete compare expected');
   const acceptance = {
     version: 1,
     transport: 'stdio',
