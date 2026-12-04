@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertCompleteLegacyScanCoverage,
+  assertLegacyScanCapture,
   buildCanonicalAgentEvidenceV6,
   EvaluationPlan,
   ScanEvaluation,
@@ -393,5 +395,27 @@ describe('Scan evaluation reconciliation', () => {
       coverage: { requested: 3, evaluated: 2, notEvaluated: 1 },
     });
     expect(AgentEvidenceV5Schema.safeParse(result).success).toBe(false);
+  });
+});
+
+describe('Complete-only legacy scan release guard', () => {
+  it('rejects missing paint order and additional uncaptured documents', () => {
+    const capabilities = ['geometry', 'computed-styles', 'tree'] as const;
+    expect(() => assertLegacyScanCapture(capabilities, 1)).toThrow('paint-order');
+    expect(() => assertLegacyScanCapture([...capabilities, 'paint-order'], 2)).toThrow(
+      'exactly one captured document',
+    );
+    expect(() => assertLegacyScanCapture([...capabilities, 'paint-order'], 1)).not.toThrow();
+  });
+
+  it('rejects incomplete coverage regardless of required policy', () => {
+    expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([clean]))).not.toThrow();
+    expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([found]))).not.toThrow();
+    expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([missing]))).toThrow(
+      'incomplete evaluation',
+    );
+    expect(() =>
+      assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([{ ...missing, required: false }])),
+    ).toThrow('incomplete evaluation');
   });
 });

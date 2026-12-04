@@ -33,7 +33,11 @@ import { findUniqueCssSource } from './css-source.js';
 import { findCssSourceLocation } from './css-source-location.js';
 import { findAuthoredCssSourceLocation } from './css-source-map.js';
 import {
-  captureBrowserSurface,
+  assertCompleteLegacyScanCoverage,
+  assertLegacyScanCapture,
+  captureBrowserSurfaceForEvaluation,
+  ScanEvaluation,
+  SCAN_VIEWPORT_CHECKS,
   findBoundary,
   fixedElementCollisionDetector,
   fixedContentOcclusionDetector,
@@ -756,7 +760,11 @@ async function captureAtWidth(
 ): Promise<CaptureResult> {
   await stabilizeViewport(runtime.page, width, height, waitMs);
   const metrics = await getDocumentMetrics(runtime.page);
-  const surface = await captureBrowserSurface(runtime.cdp, { width, height });
+  const { surface, documentsObserved } = await captureBrowserSurfaceForEvaluation(runtime.cdp, {
+    width,
+    height,
+  });
+  assertLegacyScanCapture(surface.capabilities, documentsObserved);
   const captured = await enrichIssues(
     runtime.page,
     runtime.cdp,
@@ -1034,6 +1042,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
   const timeout = parsePositiveInteger(options.timeout, '--timeout');
   const waitMs = parsePositiveInteger(options.wait, '--wait', true);
   const startedAt = Date.now();
+  const evaluation = new ScanEvaluation(widths, height);
 
   const runtime = await launchBrowser({
     width: widths[0] ?? 320,
@@ -1070,13 +1079,17 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       sampleCaptures.set(width, captured);
       rootCauseObservations.push(...captured.rootCauses);
 
-      viewports.push({
+      const viewport: ViewportResult = {
         width,
         height,
         status: captured.issues.length > 0 ? 'fail' : 'pass',
         issues: captured.issues,
         suppressedIssues: captured.suppressedIssues,
-      });
+      };
+      viewports.push(viewport);
+      for (const check of SCAN_VIEWPORT_CHECKS) {
+        evaluation.recordViewportCheck(check, viewport);
+      }
     }
 
     await addWrappingIssues(
@@ -1086,6 +1099,11 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       issueIds,
       options.suppressions,
     );
+
+    if (widths.length > 1) {
+      evaluation.recordWrapping(viewports);
+    }
+    assertCompleteLegacyScanCoverage(evaluation.finish());
 
     if (options.researchSmallRangeOverlap) {
       await writeSmallRangeOverlapResearch(

@@ -1,4 +1,13 @@
-import type { EvaluationCheckV6 } from './contracts/agent-evidence-v6.js';
+import {
+  resolveEvaluationOutcome,
+  type EvaluationCheckV6,
+  type EvaluationCoverageV6,
+} from './contracts/agent-evidence-v6.js';
+import { collectRequiredCapabilities } from './detector.js';
+import { fixedElementCollisionDetector } from './detect/fixed-collision.js';
+import { fixedContentOcclusionDetector } from './detect/fixed-occlusion.js';
+import { horizontalOverflowDetector } from './detect/overflow.js';
+import type { SurfaceCapability } from './surface.js';
 import { EvaluationPlan, type EvaluationRequest } from './evaluation-plan.js';
 import type { Issue, ViewportResult } from './types.js';
 
@@ -103,5 +112,30 @@ export class ScanEvaluation {
 
   finish() {
     return this.plan.finish();
+  }
+}
+
+export function assertLegacyScanCapture(
+  capabilities: readonly SurfaceCapability[],
+  documentsObserved: number,
+): void {
+  if (documentsObserved !== 1) {
+    throw new Error('Complete-only scan requires exactly one captured document');
+  }
+  const required = collectRequiredCapabilities([
+    horizontalOverflowDetector,
+    fixedElementCollisionDetector,
+    fixedContentOcclusionDetector,
+  ]);
+  const missing = required.filter((capability) => !capabilities.includes(capability));
+  if (missing.length > 0) {
+    throw new Error('Complete-only scan lacks required capabilities: ' + missing.join(', '));
+  }
+}
+
+export function assertCompleteLegacyScanCoverage(coverage: EvaluationCoverageV6): void {
+  const outcome = resolveEvaluationOutcome(coverage);
+  if (!coverage.complete || outcome.exitCode === 2 || outcome.exitCode === 3) {
+    throw new Error('Complete-only V5 scan cannot report incomplete evaluation');
   }
 }

@@ -43,5 +43,10 @@ export {
   type ProjectEvidenceV6,
 } from './contracts/project-evidence-v6.js';
 export { EvaluationPlan, type EvaluationRequest } from './evaluation-plan.js';
-export { ScanEvaluation, SCAN_VIEWPORT_CHECKS } from './scan-evaluation.js';
+export {
+  ScanEvaluation,
+  SCAN_VIEWPORT_CHECKS,
+  assertLegacyScanCapture,
+  assertCompleteLegacyScanCoverage,
+} from './scan-evaluation.js';
 export { buildCanonicalAgentEvidenceV6 } from './contracts/build-agent-evidence-v6.js';
