@@ -119,9 +119,9 @@ describe('Canonical Agent Evidence V6 foundation', () => {
 
   it('rejects false clean, missing finding evidence and inconsistent coverage', () => {
     const valid = payload([found, missing]);
-    expect(AgentEvidenceV6Schema.safeParse({ ...valid, exitCode: 0, outcome: 'clean' }).success).toBe(
-      false,
-    );
+    expect(
+      AgentEvidenceV6Schema.safeParse({ ...valid, exitCode: 0, outcome: 'clean' }).success,
+    ).toBe(false);
     expect(AgentEvidenceV6Schema.safeParse({ ...valid, findings: [] }).success).toBe(false);
     expect(
       AgentEvidenceV6Schema.safeParse({
