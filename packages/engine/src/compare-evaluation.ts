@@ -63,7 +63,8 @@ export class ComparisonEvaluation {
     if (
       observed.size !== viewports.length ||
       viewports.some(
-        (item) => !this.widths.includes(item.viewport.width) || item.viewport.height !== this.height,
+        (item) =>
+          !this.widths.includes(item.viewport.width) || item.viewport.height !== this.height,
       )
     ) {
       throw new Error('Unexpected observed comparison viewport');

@@ -596,7 +596,10 @@ describe('Partial comparison evidence', () => {
         evidence: { format: 'structural-diff.partial.v1' },
       });
       expect(partial.evidence.findings).toHaveLength(2);
-      expect(partial.report.findings.map((item) => item.sampledRange.widths)).toEqual([[390], [768]]);
+      expect(partial.report.findings.map((item) => item.sampledRange.widths)).toEqual([
+        [390],
+        [768],
+      ]);
       expect(partial.report.findings.every((item) => item.exactRange === null)).toBe(true);
       expect(JSON.parse(await readFile(partial.evidencePath, 'utf8'))).toEqual(partial.evidence);
     } finally {
