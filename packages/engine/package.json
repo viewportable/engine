@@ -91,6 +91,10 @@
       "types": "./dist/contracts/agent-evidence-v5.d.ts",
       "import": "./dist/contracts/agent-evidence-v5.js"
     },
+    "./contracts/agent-evidence-v6": {
+      "types": "./dist/contracts/agent-evidence-v6.d.ts",
+      "import": "./dist/contracts/agent-evidence-v6.js"
+    },
     "./contracts/agent-evidence": {
       "types": "./dist/contracts/agent-evidence.d.ts",
       "import": "./dist/contracts/agent-evidence.js"
