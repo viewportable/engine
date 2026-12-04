@@ -285,10 +285,7 @@ try {
   );
   assert.ok(projectEvidence.routes[0].evidence.findings.length > 0);
   assert.ok(projectEvidence.routes[1].evidence.findings.length > 0);
-  assert.equal(
-    projectEvidence.routes[1].evidence.evidence.format,
-    'structural-diff.partial.v1',
-  );
+  assert.equal(projectEvidence.routes[1].evidence.evidence.format, 'structural-diff.partial.v1');
   assert.equal(projectEvidence.summary.infraFailureRoutes, 1);
   assert.equal(projectEvidence.summary.requiredUnavailableRoutes, 1);
   assert.equal(await readFile(projectBaselinePath, 'utf8'), projectApproved);
