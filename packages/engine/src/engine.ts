@@ -50,3 +50,8 @@ export {
   assertCompleteLegacyScanCoverage,
 } from './scan-evaluation.js';
 export { buildCanonicalAgentEvidenceV6 } from './contracts/build-agent-evidence-v6.js';
+export {
+  ComparisonEvaluation,
+  COMPARE_CHECKS,
+  assertCompleteStructuralCapture,
+} from './compare-evaluation.js';

@@ -9,6 +9,8 @@ import {
   buildCanonicalAgentEvidenceV6,
   EvaluationPlan,
   ScanEvaluation,
+  ComparisonEvaluation,
+  assertCompleteStructuralCapture,
   SCAN_VIEWPORT_CHECKS,
 } from '../src/engine.js';
 import type { EngineResults, ViewportResult } from '../src/types.js';
@@ -499,5 +501,61 @@ describe('Partial scan evidence persistence', () => {
     } finally {
       await rm(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Comparison evaluation coverage', () => {
+  it('fails closed for a missing or mismatched viewport matrix', () => {
+    const evaluation = new ComparisonEvaluation([390, 768], 900);
+    expect(() =>
+      evaluation.recordCompleted(
+        [
+          {
+            platform: 'web',
+            viewport: { width: 390, height: 900 },
+            matchedNodes: 5,
+            changes: [],
+          },
+        ],
+        [],
+      ),
+    ).toThrow('complete planned viewport matrix');
+    expect(evaluation.finish()).toMatchObject({ requested: 4, evaluated: 0, notEvaluated: 4 });
+    expect(resolveEvaluationOutcome(evaluation.finish()).exitCode).toBe(2);
+  });
+
+  it('records complete regression checks for the exact sampled matrix', () => {
+    const evaluation = new ComparisonEvaluation([390, 768], 900);
+    evaluation.recordCompleted(
+      [390, 768].map((width) => ({
+        platform: 'web',
+        viewport: { width, height: 900 },
+        matchedNodes: 5,
+        changes: [],
+      })),
+      [],
+    );
+    expect(evaluation.finish()).toMatchObject({
+      requested: 4,
+      evaluated: 4,
+      notEvaluated: 0,
+      complete: true,
+    });
+    expect(resolveEvaluationOutcome(evaluation.finish()).exitCode).toBe(0);
+  });
+
+  it('requires real geometry, styles, tree and one nonempty document', () => {
+    expect(() =>
+      assertCompleteStructuralCapture(['geometry', 'computed-styles', 'tree'], 1, 5),
+    ).not.toThrow();
+    expect(() => assertCompleteStructuralCapture(['geometry', 'tree'], 1, 5)).toThrow(
+      'computed-styles',
+    );
+    expect(() =>
+      assertCompleteStructuralCapture(['geometry', 'computed-styles', 'tree'], 2, 5),
+    ).toThrow('one nonempty captured document');
+    expect(() =>
+      assertCompleteStructuralCapture(['geometry', 'computed-styles', 'tree'], 1, 0),
+    ).toThrow('one nonempty captured document');
   });
 });

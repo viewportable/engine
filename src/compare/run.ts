@@ -1,6 +1,7 @@
 import type { BrowserRuntime } from '../browser.js';
 import { launchBrowser } from '../browser.js';
-import { captureBrowserSurface } from '../capture.js';
+import { captureBrowserSurfaceForEvaluation } from '../capture.js';
+import { assertCompleteStructuralCapture } from '../engine.js';
 import { installStabilization, stabilizeViewport } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
@@ -50,6 +51,19 @@ export interface StructuralCompareReport {
   findings: StructuralFinding[];
 }
 
+async function captureCompleteStructuralSurface(
+  runtime: BrowserRuntime,
+  width: number,
+  height: number,
+): Promise<SurfaceSnapshot<LayoutNode>> {
+  const { surface, documentsObserved } = await captureBrowserSurfaceForEvaluation(runtime.cdp, {
+    width,
+    height,
+  });
+  assertCompleteStructuralCapture(surface.capabilities, documentsObserved, surface.nodes.length);
+  return surface;
+}
+
 export async function navigateAndCapture(
   runtime: BrowserRuntime,
   url: string,
@@ -87,10 +101,7 @@ export async function navigateAndCapture(
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
     assertRequestedPage();
     await assertState();
-    const capture = await captureBrowserSurface(runtime.cdp, {
-      width,
-      height: options.height,
-    });
+    const capture = await captureCompleteStructuralSurface(runtime, width, options.height);
     await assertState();
     assertRequestedPage();
     if (requireComplete && capture.nodes.length === 0) {
@@ -114,14 +125,8 @@ async function captureStructuralDiffAtWidth(
   ]);
 
   const [baseline, candidate] = await Promise.all([
-    captureBrowserSurface(baselineRuntime.cdp, {
-      width,
-      height: options.height,
-    }),
-    captureBrowserSurface(candidateRuntime.cdp, {
-      width,
-      height: options.height,
-    }),
+    captureCompleteStructuralSurface(baselineRuntime, width, options.height),
+    captureCompleteStructuralSurface(candidateRuntime, width, options.height),
   ]);
 
   return compareStructuralSurfaces(baseline, candidate);

@@ -37,6 +37,7 @@ import {
   assertLegacyScanCapture,
   captureBrowserSurfaceForEvaluation,
   ScanEvaluation,
+  ComparisonEvaluation,
   SCAN_VIEWPORT_CHECKS,
   findBoundary,
   fixedElementCollisionDetector,
@@ -1011,11 +1012,14 @@ async function runCompare(
     ...(options.readySelector ? { readySelector: options.readySelector } : {}),
     ...(options.baselineState ? { baselineState: options.baselineState } : {}),
   };
+  const evaluation = new ComparisonEvaluation(widths, height);
   const directory = options.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
   if (!baselineUrl) assertBaselineOutputSeparation(directory, options.out);
   const report = baselineUrl
     ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
     : await runStoredCompare(directory, candidateUrl, captureOptions);
+  evaluation.recordCompleted(report.viewports, report.findings);
+  assertCompleteLegacyScanCoverage(evaluation.finish());
   const outputPath = await writeStructuralCompareReport(options.out, report);
   const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
 
