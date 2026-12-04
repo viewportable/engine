@@ -409,13 +409,19 @@ describe('Complete-only legacy scan release guard', () => {
   });
 
   it('rejects incomplete coverage regardless of required policy', () => {
-    expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([clean]))).not.toThrow();
-    expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([found]))).not.toThrow();
+    expect(() =>
+      assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([clean])),
+    ).not.toThrow();
+    expect(() =>
+      assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([found])),
+    ).not.toThrow();
     expect(() => assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([missing]))).toThrow(
       'incomplete evaluation',
     );
     expect(() =>
-      assertCompleteLegacyScanCoverage(summarizeEvaluationCoverage([{ ...missing, required: false }])),
+      assertCompleteLegacyScanCoverage(
+        summarizeEvaluationCoverage([{ ...missing, required: false }]),
+      ),
     ).toThrow('incomplete evaluation');
   });
 });
