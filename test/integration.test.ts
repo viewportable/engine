@@ -1178,9 +1178,7 @@ describe('Viewportable CLI', () => {
       outcome: 'infra_failure',
       summary: { viewportsChecked: 1 },
       coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
-      findings: expect.arrayContaining([
-        expect.objectContaining({ type: 'horizontal-overflow' }),
-      ]),
+      findings: expect.arrayContaining([expect.objectContaining({ type: 'horizontal-overflow' })]),
     });
     expect(result.stderr).toContain(path.join(partial, 'agent-evidence.json'));
     await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
