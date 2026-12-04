@@ -1155,6 +1155,54 @@ describe('Viewportable CLI', () => {
     await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
   });
 
+  it('selects V6 explicitly and preserves default V5 behavior', async () => {
+    const out = await makeOutDir();
+    const args = ['--widths', '390', '--wait', '0', '--no-boundary', '--out', out, '--json'];
+    const legacy = await runCli('clean.html', args);
+    expect(legacy.code).toBe(0);
+    expect(JSON.parse(legacy.stdout).version).toBe(1);
+    const v6 = await runCli('clean.html', [...args, '--evidence-version', '6']);
+    expect(v6.code).toBe(0);
+    const evidence = JSON.parse(v6.stdout);
+    expect(evidence).toMatchObject({
+      schemaVersion: 'viewportable.agent-evidence.v6',
+      exitCode: 0,
+      coverage: { requested: 3, evaluated: 3, notEvaluated: 0, complete: true },
+    });
+    expect(path.dirname(evidence.evidence.reportPath)).not.toBe(out);
+    const evidencePath = path.join(path.dirname(evidence.evidence.reportPath), 'agent-evidence.json');
+    expect(JSON.parse(await readFile(evidencePath, 'utf8'))).toEqual(evidence);
+    const legacyEvidence = JSON.parse(await readFile(path.join(out, 'agent-evidence.json'), 'utf8'));
+    expect(legacyEvidence.schemaVersion).toBe('viewportable.agent-evidence.v5');
+    const unknown = await runCli('clean.html', [...args, '--evidence-version', '7']);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain('Unsupported evidence version');
+  });
+
+  it('returns canonical V6 JSON for a partial scan while retaining exit 2', async () => {
+    const out = await makeOutDir();
+    const result = await runCli('partial-scan-later-document.html', [
+      '--widths',
+      '390,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+      '--evidence-version',
+      '6',
+      '--json',
+    ]);
+    expect(result.code).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      schemaVersion: 'viewportable.agent-evidence.v6',
+      exitCode: 2,
+      coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
+      evidence: { format: 'results.partial.v1' },
+      findings: expect.arrayContaining([expect.objectContaining({ type: 'horizontal-overflow' })]),
+    });
+  });
+
   it('retains completed findings when a later viewport contains an uncaptured document', async () => {
     const out = await makeOutDir();
     const result = await runCli('partial-scan-later-document.html', [
