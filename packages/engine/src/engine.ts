@@ -6,8 +6,19 @@ export type {
 } from './cdp-transport.js';
 export type { SurfaceSnapshot, SurfaceNode, SurfaceCapability } from './surface.js';
 export type { LayoutNode, Viewport, EngineResults, Issue } from './types.js';
-export { captureBrowserSurface, captureLayout } from './capture.js';
-export { collectRequiredCapabilities, runDetector, type Detector } from './detector.js';
+export {
+  captureBrowserSurface,
+  captureBrowserSurfaceForEvaluation,
+  captureLayout,
+} from './capture.js';
+export {
+  collectRequiredCapabilities,
+  runDetector,
+  evaluateDetector,
+  finalizeDetectorEvaluation,
+  type Detector,
+  type DetectorEvaluation,
+} from './detector.js';
 export { horizontalOverflowDetector, detectHorizontalOverflow } from './detect/overflow.js';
 export {
   fixedElementCollisionDetector,
@@ -26,3 +37,25 @@ export {
   ProjectAgentEvidenceV1Schema,
   type ProjectAgentEvidenceV1,
 } from './contracts/project-agent-evidence-v1.js';
+export { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
+export {
+  ProjectEvidenceV6Schema,
+  type ProjectEvidenceV6,
+} from './contracts/project-evidence-v6.js';
+export { EvaluationPlan, type EvaluationRequest } from './evaluation-plan.js';
+export {
+  ScanEvaluation,
+  SCAN_VIEWPORT_CHECKS,
+  unavailableScanChecks,
+  type ScanViewportCheck,
+  type UnavailableReason,
+  assertLegacyScanCapture,
+  assertCompleteLegacyScanCoverage,
+} from './scan-evaluation.js';
+export { buildCanonicalAgentEvidenceV6 } from './contracts/build-agent-evidence-v6.js';
+export {
+  ComparisonEvaluation,
+  COMPARE_CHECKS,
+  StructuralCaptureUnavailableError,
+  assertCompleteStructuralCapture,
+} from './compare-evaluation.js';

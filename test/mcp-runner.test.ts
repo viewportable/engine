@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMcpDiagnostics } from '../src/mcp-diagnostics.js';
 import { createViewportableMcpServer } from '../src/mcp-server.js';
+import { buildCanonicalAgentEvidenceV6, ScanEvaluation } from '../src/engine.js';
 import {
   buildEngineArgs,
   canonicalMcpResult,
@@ -103,6 +104,61 @@ describe('Viewportable MCP runner', () => {
       '--changed-file',
       'src/shared/theme.ts',
     ]);
+  });
+
+  it('negotiates V6 explicitly and rejects unknown versions', () => {
+    const args = buildEngineArgs({
+      candidateUrl: 'http://127.0.0.1:3000',
+      outDir: '/tmp/evidence',
+      options: { evidenceVersion: '6' },
+    });
+    expect(args.slice(-3)).toEqual(['--evidence-version', '6', '--json']);
+    expect(() =>
+      buildEngineArgs({
+        outDir: '/tmp/evidence',
+        options: { evidenceVersion: '7' as '6' },
+      }),
+    ).toThrow('Unsupported evidence version');
+  });
+
+  it('retains required unavailable V6 evidence and rejects mismatched execution metadata', () => {
+    const evaluation = new ScanEvaluation([390], 900);
+    for (const check of [
+      'horizontal-overflow',
+      'fixed-element-collision',
+      'fixed-content-occlusion',
+    ] as const) {
+      evaluation.recordUnavailableViewportCheck(check, 390, {
+        code: 'partial_capture',
+        message: 'Additional document',
+      });
+    }
+    const run: EngineMcpRun = {
+      mode: 'scan',
+      exitCode: 0,
+      outcome: 'clean',
+      reportPath: '/tmp/evidence/results.partial.json',
+      report: { summary: { viewportsChecked: 0 } },
+      stderr: 'Required evaluation unavailable',
+    };
+    const evidence = buildCanonicalAgentEvidenceV6(run, evaluation.finish());
+    const execution: EngineMcpRun = {
+      ...run,
+      exitCode: 3,
+      outcome: 'infra_failure',
+      evidenceVersion: '6',
+      agentEvidence: evidence,
+    };
+    expect(canonicalMcpResult(execution)).toEqual(evidence);
+    expect(mcpTextSummary(evidence)).toContain('0/3 checks evaluated');
+    expect(canonicalMcpResult({ ...execution, exitCode: 0 })).toMatchObject({
+      schemaVersion: 'viewportable.mcp-execution-error.v1',
+      exitCode: 2,
+    });
+    expect(canonicalMcpResult(execution, '5')).toMatchObject({
+      schemaVersion: 'viewportable.agent-evidence.v5',
+      exitCode: 2,
+    });
   });
 
   it('builds compare CLI arguments without inventing a second Engine path', () => {

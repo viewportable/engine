@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AgentEvidenceV5Schema,
   captureBrowserSurface,
+  captureBrowserSurfaceForEvaluation,
+  evaluateDetector,
+  finalizeDetectorEvaluation,
+  fixedContentOcclusionDetector,
   horizontalOverflowDetector,
   runDetector,
   type CdpSnapshotTransport,
@@ -53,5 +57,66 @@ describe('engine extraction boundary', () => {
 
   it('exports the existing strict canonical schema, not an alternate contract', () => {
     expect(AgentEvidenceV5Schema.safeParse({ schemaVersion: 'unknown' }).success).toBe(false);
+  });
+});
+
+describe('V6 primary-document capture capability evidence', () => {
+  function transport(paintOrders?: number[]): CdpSnapshotTransport {
+    return {
+      send: async (_, request) => ({
+        strings: ['DIV', 'static', 'visible', 'block', 'none'],
+        documents: [
+          {
+            nodes: {
+              parentIndex: [-1],
+              nodeType: [1],
+              nodeName: [0],
+              attributes: [[]],
+            },
+            layout: {
+              nodeIndex: [0],
+              bounds: [[0, 0, 500, 40]],
+              styles: [
+                request.computedStyles.map((style) => {
+                  if (style === 'position') return 1;
+                  if (style === 'display') return 3;
+                  if (style === 'transform') return 4;
+                  return 2;
+                }),
+              ],
+              paintOrders,
+            },
+          },
+        ],
+      }),
+    };
+  }
+
+  it('does not invent paint-order capability when CDP omits it', async () => {
+    const { surface } = await captureBrowserSurfaceForEvaluation(transport(), {
+      width: 390,
+      height: 900,
+    });
+    expect(surface.capabilities).not.toContain('paint-order');
+    const result = await evaluateDetector(fixedContentOcclusionDetector, surface);
+    expect(finalizeDetectorEvaluation(result, [])).toMatchObject({
+      status: 'not_evaluated',
+      reason: { code: 'missing_capability', missingCapabilities: ['paint-order'] },
+    });
+    const overflow = await evaluateDetector(horizontalOverflowDetector, surface);
+    expect(overflow).toMatchObject({ status: 'evaluated', findings: [{ overflowPx: 110 }] });
+  });
+
+  it('accepts observed paint-order data and rejects an absent primary document', async () => {
+    const { surface, documentsObserved, documentsCaptured } =
+      await captureBrowserSurfaceForEvaluation(transport([1]), { width: 390, height: 900 });
+    expect(surface.capabilities).toContain('paint-order');
+    expect([documentsObserved, documentsCaptured]).toEqual([1, 1]);
+    await expect(
+      captureBrowserSurfaceForEvaluation(
+        { send: async () => ({ strings: [], documents: [] }) },
+        { width: 390, height: 900 },
+      ),
+    ).rejects.toThrow('no primary document');
   });
 });

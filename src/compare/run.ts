@@ -1,6 +1,11 @@
 import type { BrowserRuntime } from '../browser.js';
 import { launchBrowser } from '../browser.js';
-import { captureBrowserSurface } from '../capture.js';
+import { captureBrowserSurfaceForEvaluation } from '../capture.js';
+import {
+  assertCompleteStructuralCapture,
+  StructuralCaptureUnavailableError,
+  type UnavailableReason,
+} from '../engine.js';
 import { installStabilization, stabilizeViewport } from '../stabilize.js';
 import type { SurfaceSnapshot } from '../surface.js';
 import type { LayoutNode } from '../types.js';
@@ -22,7 +27,11 @@ export interface StructuralCompareRunOptions {
   boundary: boolean;
   readySelector?: string;
   baselineState?: string;
+  onCompletedViewport?: (diff: StructuralDiff) => void;
+  onUnavailableViewport?: (width: number, reason: UnavailableReason) => void;
 }
+
+export class RequiredComparisonUnavailableError extends Error {}
 
 export interface StructuralCompareReport {
   version: 1;
@@ -50,11 +59,25 @@ export interface StructuralCompareReport {
   findings: StructuralFinding[];
 }
 
+async function captureCompleteStructuralSurface(
+  runtime: BrowserRuntime,
+  width: number,
+  height: number,
+): Promise<SurfaceSnapshot<LayoutNode>> {
+  const { surface, documentsObserved } = await captureBrowserSurfaceForEvaluation(runtime.cdp, {
+    width,
+    height,
+  });
+  assertCompleteStructuralCapture(surface.capabilities, documentsObserved, surface.nodes.length);
+  return surface;
+}
+
 export async function navigateAndCapture(
   runtime: BrowserRuntime,
   url: string,
   options: StructuralCompareRunOptions,
   requireComplete = false,
+  onCapture?: (surface: SurfaceSnapshot<LayoutNode>) => void,
 ): Promise<Map<number, SurfaceSnapshot<LayoutNode>>> {
   const response = await runtime.page.goto(url, { timeout: options.timeoutMs });
   if (requireComplete && !response?.ok()) {
@@ -87,16 +110,25 @@ export async function navigateAndCapture(
     await stabilizeViewport(runtime.page, width, options.height, options.waitMs);
     assertRequestedPage();
     await assertState();
-    const capture = await captureBrowserSurface(runtime.cdp, {
-      width,
-      height: options.height,
-    });
+    let capture: SurfaceSnapshot<LayoutNode>;
+    try {
+      capture = await captureCompleteStructuralSurface(runtime, width, options.height);
+    } catch (error) {
+      if (!(error instanceof StructuralCaptureUnavailableError) || !options.onUnavailableViewport) {
+        throw error;
+      }
+      await assertState();
+      assertRequestedPage();
+      options.onUnavailableViewport(width, error.reason);
+      continue;
+    }
     await assertState();
     assertRequestedPage();
     if (requireComplete && capture.nodes.length === 0) {
       throw new Error(`Empty structural capture for viewport ${width}px`);
     }
     captures.set(width, capture);
+    onCapture?.(capture);
   }
 
   return captures;
@@ -114,14 +146,8 @@ async function captureStructuralDiffAtWidth(
   ]);
 
   const [baseline, candidate] = await Promise.all([
-    captureBrowserSurface(baselineRuntime.cdp, {
-      width,
-      height: options.height,
-    }),
-    captureBrowserSurface(candidateRuntime.cdp, {
-      width,
-      height: options.height,
-    }),
+    captureCompleteStructuralSurface(baselineRuntime, width, options.height),
+    captureCompleteStructuralSurface(candidateRuntime, width, options.height),
   ]);
 
   return compareStructuralSurfaces(baseline, candidate);
@@ -150,21 +176,40 @@ export async function runStructuralCompare(
       cdp: candidateCdp,
     };
 
-    const [baselineCaptures, candidateCaptures] = await Promise.all([
-      navigateAndCapture(runtime, baselineUrl, options),
-      navigateAndCapture(candidateRuntime, candidateUrl, options),
-    ]);
-    const viewports: StructuralDiff[] = [];
-
-    for (const width of options.widths) {
-      const baseline = baselineCaptures.get(width);
-      const candidate = candidateCaptures.get(width);
-      if (!baseline || !candidate) {
-        throw new Error(`Missing structural capture for viewport ${width}px`);
+    const baselineSamples = new Map<number, SurfaceSnapshot<LayoutNode>>();
+    const candidateSamples = new Map<number, SurfaceSnapshot<LayoutNode>>();
+    const completed = new Map<number, StructuralDiff>();
+    const observe = (surface: SurfaceSnapshot<LayoutNode>, side: 'baseline' | 'candidate') => {
+      const width = surface.viewport.width;
+      (side === 'baseline' ? baselineSamples : candidateSamples).set(width, surface);
+      const baseline = baselineSamples.get(width);
+      const candidate = candidateSamples.get(width);
+      if (baseline && candidate && !completed.has(width)) {
+        const diff = compareStructuralSurfaces(baseline, candidate);
+        completed.set(width, diff);
+        options.onCompletedViewport?.(diff);
       }
-
-      viewports.push(compareStructuralSurfaces(baseline, candidate));
+    };
+    const [baselineResult, candidateResult] = await Promise.allSettled([
+      navigateAndCapture(runtime, baselineUrl, options, false, (surface) =>
+        observe(surface, 'baseline'),
+      ),
+      navigateAndCapture(candidateRuntime, candidateUrl, options, false, (surface) =>
+        observe(surface, 'candidate'),
+      ),
+    ]);
+    // Wait for both capture loops to settle before closing the shared browser.
+    if (baselineResult.status === 'rejected') throw baselineResult.reason;
+    if (candidateResult.status === 'rejected') throw candidateResult.reason;
+    const candidateCaptures = candidateResult.value;
+    if (completed.size !== options.widths.length && options.onUnavailableViewport) {
+      throw new RequiredComparisonUnavailableError('Required comparison evaluation unavailable');
     }
+    const viewports = options.widths.map((width) => {
+      const diff = completed.get(width);
+      if (!diff) throw new Error(`Missing structural capture for viewport ${width}px`);
+      return diff;
+    });
 
     const introducedChanges = viewports.reduce(
       (sum, viewport) =>

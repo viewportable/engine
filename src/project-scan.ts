@@ -8,6 +8,9 @@ import {
 import { AgentEvidenceV5Schema, type AgentEvidenceV5 } from './contracts/agent-evidence-v5.js';
 import { writeCanonicalAgentEvidenceV5 } from './contracts/write-agent-evidence-v5.js';
 import type { ProjectScopePlan, ProjectScopeReason } from './changed-scope.js';
+import { AgentEvidenceV6Schema, type AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
+import { createProjectOutputV6, writeProjectEvidenceV6 } from './project-evidence-v6.js';
+import { ScanEvaluation, buildCanonicalAgentEvidenceV6 } from './engine.js';
 import type { RouteDiscoveryResult } from './route-discovery.js';
 
 export const PROJECT_RESULTS_FILENAME = 'project-results.json';
@@ -227,4 +230,75 @@ export async function runProjectScan({
     report,
     agentEvidence,
   };
+}
+
+export async function runProjectScanV6({
+  baseUrl,
+  discovery,
+  scope,
+  outDir,
+  widths,
+  height,
+  runRoute,
+}: {
+  baseUrl: string;
+  discovery: RouteDiscoveryResult;
+  scope: ProjectScopePlan;
+  outDir: string;
+  widths: number[];
+  height: number;
+  runRoute: (url: string, outDir: string) => Promise<AgentEvidenceV6>;
+}) {
+  const startedAt = Date.now();
+  const requestedRoutes = scope.selections.map(({ route }) => ({
+    route,
+    url: resolveProjectRoute(baseUrl, route),
+  }));
+  if (requestedRoutes.length === 0) throw new Error('V6 project scan requires selected routes');
+  const projectOut = await createProjectOutputV6(outDir);
+  const routes = [];
+  for (const [index, target] of requestedRoutes.entries()) {
+    const routeOut = path.join(projectOut, 'routes', routeArtifactSlug(target.route, index));
+    await mkdir(routeOut, { recursive: true });
+    let evidence: AgentEvidenceV6;
+    try {
+      evidence = AgentEvidenceV6Schema.parse(await runRoute(target.url, routeOut));
+      if (evidence.mode !== 'scan') throw new Error('Unexpected project route evidence mode');
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : String(error)) || 'Route failed';
+      const reportPath = path.join(routeOut, 'results.partial.json');
+      const coverage = new ScanEvaluation(widths, height).finish();
+      const report = { schemaVersion: 'viewportable.results.partial.v1', coverage, error: message };
+      evidence = AgentEvidenceV6Schema.parse({
+        ...buildCanonicalAgentEvidenceV6(
+          {
+            mode: 'scan',
+            exitCode: 2,
+            outcome: 'infra_failure',
+            reportPath,
+            report,
+            stderr: message,
+          },
+          coverage,
+        ),
+        evidence: { reportPath, format: 'results.partial.v1' },
+      });
+      await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
+    }
+    await writeFile(
+      path.join(routeOut, 'agent-evidence.json'),
+      JSON.stringify(evidence, null, 2) + '\n',
+      { flag: 'wx' },
+    );
+    routes.push({ ...target, evidence });
+  }
+  return writeProjectEvidenceV6({
+    mode: 'project-scan',
+    outDir: projectOut,
+    baseUrl,
+    requestedRoutes,
+    routes,
+    durationMs: Date.now() - startedAt,
+    context: { discovery, scope },
+  });
 }

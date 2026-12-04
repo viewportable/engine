@@ -611,6 +611,98 @@ jobs:
           test -z "$ARTIFACT"
           sha256sum -c .viewportable/action-project-fixture/baseline.sha256
 
+      - name: GitHub Action V6 complete scan
+        id: v6-scan
+        uses: ./
+        with:
+          url: http://127.0.0.1:4173/fixed.html
+          evidence-version: '6'
+          out: .viewportable/action-v6
+          artifact-name: viewportable-action-v6
+          install-browser: 'false'
+
+      - name: Verify V6 Action evidence
+        env:
+          CODE: ${{ steps.v6-scan.outputs.exit_code }}
+          EVIDENCE: ${{ steps.v6-scan.outputs.agent_evidence_path }}
+        run: |
+          test "$CODE" = 0
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const evidence = JSON.parse(readFileSync(process.env.EVIDENCE));
+          assert.equal(evidence.schemaVersion, 'viewportable.agent-evidence.v6');
+          assert.equal(evidence.coverage.complete, true);
+          NODE
+
+      - name: Prepare V6 mixed comparison acceptance
+        run: |
+          cp test/fixtures/structural-diff-baseline.html examples/demo-site/v6-acceptance-baseline.html
+          cp test/fixtures/partial-compare-document.html examples/demo-site/v6-acceptance-candidate.html
+          mkdir -p .viewportable/action-v6
+          echo '{"configVersion":1,"widths":[390,650,768],"height":900,"wait":200,"boundary":false}' > .viewportable/action-v6/config.json
+
+      - name: GitHub Action V6 required evaluation unavailable
+        id: v6-partial
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          url: http://127.0.0.1:4173/v6-acceptance-candidate.html
+          baseline-url: http://127.0.0.1:4173/v6-acceptance-baseline.html
+          config: .viewportable/action-v6/config.json
+          evidence-version: '6'
+          out: .viewportable/action-v6
+          artifact-name: viewportable-action-v6-partial
+          install-browser: 'false'
+
+      - name: Verify V6 Action partial evidence and App HTTP acceptance
+        env:
+          CODE: ${{ steps.v6-partial.outputs.exit_code }}
+          OUTCOME: ${{ steps.v6-partial.outcome }}
+          EVIDENCE: ${{ steps.v6-partial.outputs.agent_evidence_path }}
+          ARTIFACT: ${{ steps.v6-partial.outputs.artifact_url }}
+        run: |
+          test "$CODE" = 3
+          test "$OUTCOME" = failure
+          test -n "$ARTIFACT"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const evidence = JSON.parse(readFileSync(process.env.EVIDENCE));
+          assert.equal(evidence.schemaVersion, 'viewportable.agent-evidence.v6');
+          assert.equal(evidence.outcome, 'required_evaluation_unavailable');
+          assert.equal(evidence.coverage.requested, 12);
+          assert.equal(evidence.coverage.evaluated, 8);
+          assert.equal(evidence.coverage.notEvaluated, 4);
+          assert.ok(evidence.findings.length > 0);
+          assert.equal(evidence.evidence.format, 'structural-diff.partial.v1');
+          NODE
+          node scripts/github-app-v5-result-acceptance.mjs "$EVIDENCE"
+
+      - name: GitHub Action unsupported evidence version
+        id: v6-unknown
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://127.0.0.1:4173/fixed.html
+          evidence-version: '7'
+          out: .viewportable/action-v6
+          install-browser: 'false'
+
+      - name: Verify unsupported version cannot publish stale evidence
+        env:
+          CODE: ${{ steps.v6-unknown.outputs.exit_code }}
+          REPORT: ${{ steps.v6-unknown.outputs.result_path }}
+          EVIDENCE: ${{ steps.v6-unknown.outputs.agent_evidence_path }}
+          ARTIFACT: ${{ steps.v6-unknown.outputs.artifact_url }}
+        run: |
+          test "$CODE" = 2
+          test -z "$REPORT"
+          test -z "$EVIDENCE"
+          test -z "$ARTIFACT"
+          rm examples/demo-site/v6-acceptance-{baseline,candidate}.html
+
       - name: Verify committed baseline fixtures unchanged
         run: |
           sha256sum -c viewportable/test-baseline-fixtures.sha256

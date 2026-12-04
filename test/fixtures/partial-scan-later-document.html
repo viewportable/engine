@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Partial scan capture fixture</title>
+    <style>
+      body { margin: 0; }
+      #subject { width: 500px; height: 40px; background: #ccc; }
+    </style>
+  </head>
+  <body>
+    <main id="subject">Overflow at narrow width</main>
+    <script>
+      const wide = matchMedia('(min-width: 600px)');
+      function addDocument() {
+        if (!wide.matches || document.querySelector('iframe')) return;
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<!doctype html><p>Additional document</p>';
+        document.body.append(frame);
+      }
+      wide.addEventListener('change', addDocument);
+      addDocument();
+    </script>
+  </body>
+</html>

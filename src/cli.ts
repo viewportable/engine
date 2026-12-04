@@ -13,7 +13,13 @@ import { assessWrappingReflow } from './analyze/wrapping-reflow.js';
 import { detectWrappingTransitions } from './analyze/wrapping.js';
 import { renderStructuralCompareReport } from './compare/render.js';
 import { writeStructuralCompareReport } from './compare/report.js';
-import { runStructuralCompare } from './compare/run.js';
+import {
+  runStructuralCompare,
+  RequiredComparisonUnavailableError,
+  type StructuralCompareReport,
+} from './compare/run.js';
+import { persistPartialComparisonEvidence } from './compare/partial-evidence.js';
+import type { StructuralDiff } from './compare/structural-diff.js';
 import {
   assertBaselineOutputSeparation,
   DEFAULT_BASELINE_DIRECTORY,
@@ -21,7 +27,7 @@ import {
   updateStoredBaseline,
   updateProjectStoredBaseline,
 } from './compare/stored-baseline.js';
-import { compareStoredProject } from './compare/project-stored-compare.js';
+import { compareStoredProject, compareStoredProjectV6 } from './compare/project-stored-compare.js';
 import {
   initializeConfig,
   loadViewportableConfig,
@@ -33,7 +39,15 @@ import { findUniqueCssSource } from './css-source.js';
 import { findCssSourceLocation } from './css-source-location.js';
 import { findAuthoredCssSourceLocation } from './css-source-map.js';
 import {
-  captureBrowserSurface,
+  assertCompleteLegacyScanCoverage,
+  assertLegacyScanCapture,
+  captureBrowserSurfaceForEvaluation,
+  ScanEvaluation,
+  ComparisonEvaluation,
+  SCAN_VIEWPORT_CHECKS,
+  unavailableScanChecks,
+  type ScanViewportCheck,
+  type UnavailableReason,
   findBoundary,
   fixedElementCollisionDetector,
   fixedContentOcclusionDetector,
@@ -43,8 +57,16 @@ import {
 import { diagnoseHorizontalOverflowRoot } from './diagnose.js';
 import { groupHorizontalOverflow } from './grouping.js';
 import { writeResults } from './report.js';
-import { writeCanonicalAgentEvidenceV5 } from './contracts/write-agent-evidence-v5.js';
-import { runProjectScan } from './project-scan.js';
+import { persistPartialScanEvidence } from './partial-scan-evidence.js';
+import {
+  createEvidenceOutputDirectory,
+  parseEvidenceVersion,
+  writeNegotiatedAgentEvidence,
+  type EvidenceVersion,
+} from './contracts/write-agent-evidence.js';
+import type { AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
+import { runProjectScan, runProjectScanV6 } from './project-scan.js';
+import type { ProjectEvidenceV6 } from './contracts/project-evidence-v6.js';
 import { discoverProjectRoutes } from './route-discovery.js';
 import { writeElementProtrusionResearch } from './research/element-protrusion-output.js';
 import { writeSmallRangeOverlapResearch } from './research/small-range-output.js';
@@ -91,6 +113,7 @@ interface CliOptions {
   config?: string;
   allowTsConfig?: boolean;
   changedFile: string[];
+  evidenceVersion: EvidenceVersion;
 }
 
 interface RunOptions extends CliOptions {
@@ -117,6 +140,7 @@ interface CapturedRootCause extends RootCauseObservation {
 }
 
 interface CaptureResult {
+  unavailable: Map<ScanViewportCheck, UnavailableReason>;
   surface: SurfaceSnapshot<LayoutNode>;
   issues: Issue[];
   suppressedIssues: Issue[];
@@ -129,6 +153,7 @@ interface RawCaptureResult {
 }
 
 class ViewportableCliError extends Error {}
+class RequiredEvaluationUnavailableError extends Error {}
 
 function parsePositiveInteger(value: string, name: string, allowZero = false): number {
   const parsed = Number(value);
@@ -486,14 +511,20 @@ async function enrichIssues(
   metrics: DocumentMetrics,
   issueIds: Map<string, string>,
   rootCauseIds: Map<string, string>,
+  unavailable: ReadonlyMap<ScanViewportCheck, UnavailableReason>,
 ): Promise<RawCaptureResult> {
   const nodes = surface.nodes;
   const { width: viewportWidth } = surface.viewport;
-  const detected = documentOverflowsHorizontally(metrics)
-    ? await runDetector(horizontalOverflowDetector, surface)
-    : [];
-  const collisions = await runDetector(fixedElementCollisionDetector, surface);
-  const occlusions = await runDetector(fixedContentOcclusionDetector, surface);
+  const detected =
+    !unavailable.has('horizontal-overflow') && documentOverflowsHorizontally(metrics)
+      ? await runDetector(horizontalOverflowDetector, surface)
+      : [];
+  const collisions = unavailable.has('fixed-element-collision')
+    ? []
+    : await runDetector(fixedElementCollisionDetector, surface);
+  const occlusions = unavailable.has('fixed-content-occlusion')
+    ? []
+    : await runDetector(fixedContentOcclusionDetector, surface);
   const grouped = groupHorizontalOverflow(nodes, surface.viewport, detected);
   const byIndex = new Map(nodes.map((node) => [node.index, node]));
   const isUnique = makePageUniquenessCheck((selector) =>
@@ -753,10 +784,19 @@ async function captureAtWidth(
   issueIds: Map<string, string>,
   rootCauseIds: Map<string, string>,
   suppressions: SuppressionRule[],
+  allowIncomplete = false,
 ): Promise<CaptureResult> {
   await stabilizeViewport(runtime.page, width, height, waitMs);
   const metrics = await getDocumentMetrics(runtime.page);
-  const surface = await captureBrowserSurface(runtime.cdp, { width, height });
+  const { surface, documentsObserved } = await captureBrowserSurfaceForEvaluation(runtime.cdp, {
+    width,
+    height,
+  });
+  if (!allowIncomplete) assertLegacyScanCapture(surface.capabilities, documentsObserved);
+  const unavailable = unavailableScanChecks(surface.capabilities, documentsObserved);
+  if (unavailable.size === SCAN_VIEWPORT_CHECKS.length) {
+    return { surface, unavailable, issues: [], suppressedIssues: [], rootCauses: [] };
+  }
   const captured = await enrichIssues(
     runtime.page,
     runtime.cdp,
@@ -764,6 +804,7 @@ async function captureAtWidth(
     metrics,
     issueIds,
     rootCauseIds,
+    unavailable,
   );
   const { issues, suppressedIssues } = partitionSuppressedIssues(captured.issues, suppressions);
   const activeIssueIds = new Set(issues.map((issue) => issue.id));
@@ -780,6 +821,7 @@ async function captureAtWidth(
 
   return {
     surface,
+    unavailable,
     issues,
     suppressedIssues,
     rootCauses,
@@ -983,6 +1025,23 @@ function aggregateRootCauses(
   });
 }
 
+function printV6Coverage(evidence: AgentEvidenceV6, evidencePath: string): void {
+  process.stdout.write(
+    'Evidence V6: ' +
+      evidence.outcome +
+      '; ' +
+      evidence.coverage.evaluated +
+      '/' +
+      evidence.coverage.requested +
+      ' checks evaluated; ' +
+      evidence.coverage.notEvaluated +
+      ' not evaluated\n' +
+      'Evidence: ' +
+      evidencePath +
+      '\n',
+  );
+}
+
 async function runCompare(
   candidateUrl: string,
   baselineUrl: string | undefined,
@@ -993,7 +1052,18 @@ async function runCompare(
   const timeoutMs = parsePositiveInteger(options.timeout, '--timeout');
   const waitMs = parsePositiveInteger(options.wait, '--wait', true);
 
+  const startedAt = Date.now();
+  const completed: StructuralDiff[] = [];
+  const unavailable = new Map<number, UnavailableReason>();
   const captureOptions = {
+    ...(options.evidenceVersion === '6'
+      ? {
+          onUnavailableViewport: (width: number, reason: UnavailableReason) => {
+            unavailable.set(width, reason);
+          },
+        }
+      : {}),
+    onCompletedViewport: (diff: StructuralDiff) => completed.push(structuredClone(diff)),
     widths,
     height,
     waitMs,
@@ -1002,44 +1072,100 @@ async function runCompare(
     ...(options.readySelector ? { readySelector: options.readySelector } : {}),
     ...(options.baselineState ? { baselineState: options.baselineState } : {}),
   };
+  const evaluation = new ComparisonEvaluation(widths, height);
   const directory = options.baselineDir ?? DEFAULT_BASELINE_DIRECTORY;
   if (!baselineUrl) assertBaselineOutputSeparation(directory, options.out);
-  const report = baselineUrl
-    ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
-    : await runStoredCompare(directory, candidateUrl, captureOptions);
-  const outputPath = await writeStructuralCompareReport(options.out, report);
-  const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
-
-  await writeCanonicalAgentEvidenceV5(options.out, {
-    mode: 'compare',
-    exitCode,
-    outcome: exitCode === 0 ? 'clean' : 'findings',
-    reportPath: outputPath,
-    report: report as unknown as Record<string, unknown>,
-    stderr: '',
-  });
-
-  if (options.json) {
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-  } else {
-    renderStructuralCompareReport(report, outputPath);
+  const outDir = await createEvidenceOutputDirectory(
+    options.out,
+    'compare',
+    options.evidenceVersion,
+  );
+  try {
+    const report: StructuralCompareReport = baselineUrl
+      ? await runStructuralCompare(baselineUrl, candidateUrl, captureOptions)
+      : await runStoredCompare(directory, candidateUrl, captureOptions);
+    evaluation.recordCompleted(report.viewports, report.findings);
+    const outputPath = await writeStructuralCompareReport(outDir, report);
+    const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
+    const written = await writeNegotiatedAgentEvidence(
+      outDir,
+      options.evidenceVersion,
+      {
+        mode: 'compare',
+        exitCode,
+        outcome: exitCode === 0 ? 'clean' : 'findings',
+        reportPath: outputPath,
+        report: report as unknown as Record<string, unknown>,
+        stderr: '',
+      },
+      evaluation.finish(),
+    );
+    if (options.json) {
+      process.stdout.write(JSON.stringify(written.evidence ?? report, null, 2) + '\n');
+    } else {
+      renderStructuralCompareReport(report, outputPath);
+      if (written.evidence) printV6Coverage(written.evidence, written.evidencePath);
+    }
+    return written.exitCode;
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)) || 'Comparison failed';
+    let partialPath: string;
+    let partialEvidence: AgentEvidenceV6;
+    try {
+      const partial = await persistPartialComparisonEvidence({
+        outBase: outDir,
+        baseline: baselineUrl
+          ? { mode: 'live', reference: baselineUrl }
+          : { mode: 'stored', reference: directory },
+        candidateUrl,
+        widths,
+        height,
+        completed,
+        unavailable,
+        infrastructureFailure: !(error instanceof RequiredComparisonUnavailableError),
+        durationMs: Date.now() - startedAt,
+        error: message,
+      });
+      partialPath = partial.evidencePath;
+      partialEvidence = partial.evidence;
+    } catch (persistenceError) {
+      throw new Error(
+        message + '; partial comparison persistence failed: ' + String(persistenceError),
+        { cause: error },
+      );
+    }
+    if (options.evidenceVersion === '6') {
+      process.stderr.write(
+        'Viewportable Engine: ' + message + '\nPartial evidence: ' + partialPath + '\n',
+      );
+      if (options.json) {
+        process.stdout.write(JSON.stringify(partialEvidence, null, 2) + '\n');
+      } else {
+        printV6Coverage(partialEvidence, partialPath);
+      }
+      return partialEvidence.exitCode;
+    }
+    throw new Error(message + '\nPartial evidence: ' + partialPath, { cause: error });
   }
-
-  return exitCode;
 }
 
-async function runScan(url: string, options: RunOptions, renderOutput = true): Promise<number> {
+async function runScan(
+  url: string,
+  options: RunOptions,
+  renderOutput = true,
+  onEvidence?: (evidence: AgentEvidenceV6) => void,
+): Promise<number> {
   const widths = parseWidths(options.widths);
   const height = parsePositiveInteger(options.height, '--height');
   const timeout = parsePositiveInteger(options.timeout, '--timeout');
   const waitMs = parsePositiveInteger(options.wait, '--wait', true);
   const startedAt = Date.now();
+  const evaluation = new ScanEvaluation(widths, height);
+  const outDir = await createEvidenceOutputDirectory(options.out, 'scan', options.evidenceVersion);
 
-  const runtime = await launchBrowser({
-    width: widths[0] ?? 320,
-    height,
-  });
-
+  let closeBrowser: (() => Promise<void>) | undefined;
+  let userAgent = 'Chromium/unknown';
+  let completedViewports: ViewportResult[] = [];
   const viewports: ViewportResult[] = [];
   const issueIds = new Map<string, string>();
   const rootCauseIds = new Map<string, string>();
@@ -1047,6 +1173,9 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
   const sampleCaptures = new Map<number, CaptureResult>();
 
   try {
+    const runtime = await launchBrowser({ width: widths[0] ?? 320, height });
+    closeBrowser = () => runtime.browser.close();
+    userAgent = `Chromium/${runtime.browser.version()}`;
     await installStabilization(runtime.context);
     await runtime.page.goto(url, { timeout });
 
@@ -1066,30 +1195,61 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
         issueIds,
         rootCauseIds,
         options.suppressions,
+        options.evidenceVersion === '6',
       );
+      for (const [check, reason] of captured.unavailable) {
+        evaluation.recordUnavailableViewportCheck(check, width, reason);
+      }
+      if (captured.unavailable.size === SCAN_VIEWPORT_CHECKS.length) continue;
       sampleCaptures.set(width, captured);
       rootCauseObservations.push(...captured.rootCauses);
 
-      viewports.push({
+      const viewport: ViewportResult = {
         width,
         height,
         status: captured.issues.length > 0 ? 'fail' : 'pass',
         issues: captured.issues,
         suppressedIssues: captured.suppressedIssues,
-      });
+      };
+      viewports.push(viewport);
+      for (const check of SCAN_VIEWPORT_CHECKS) {
+        if (!captured.unavailable.has(check)) evaluation.recordViewportCheck(check, viewport);
+      }
+      completedViewports.push(structuredClone(viewport));
     }
 
-    await addWrappingIssues(
-      runtime.page,
-      sampleCaptures,
-      viewports,
-      issueIds,
-      options.suppressions,
-    );
+    if (widths.length > 1) {
+      if (
+        sampleCaptures.size !== widths.length ||
+        [...sampleCaptures.values()].some((capture) =>
+          capture.unavailable.has('horizontal-overflow'),
+        )
+      ) {
+        evaluation.recordUnavailableWrapping({
+          code: 'partial_capture',
+          message: 'Wrapping requires geometry, styles and tree at every sampled width',
+        });
+      } else {
+        await addWrappingIssues(
+          runtime.page,
+          sampleCaptures,
+          viewports,
+          issueIds,
+          options.suppressions,
+        );
+        evaluation.recordWrapping(viewports);
+      }
+    }
+    completedViewports = structuredClone(viewports);
+    const coverage = evaluation.finish();
+    if (options.evidenceVersion === '6' && !coverage.complete) {
+      throw new RequiredEvaluationUnavailableError('Required scan evaluation unavailable');
+    }
+    assertCompleteLegacyScanCoverage(coverage);
 
     if (options.researchSmallRangeOverlap) {
       await writeSmallRangeOverlapResearch(
-        options.out,
+        outDir,
         [...sampleCaptures].map(([width, captured]) => ({
           width,
           nodes: captured.surface.nodes,
@@ -1099,7 +1259,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
 
     if (options.researchElementProtrusion) {
       await writeElementProtrusionResearch(
-        options.out,
+        outDir,
         [...sampleCaptures].map(([width, captured]) => ({
           width,
           nodes: captured.surface.nodes,
@@ -1240,7 +1400,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       version: 1,
       url,
       timestamp: new Date().toISOString(),
-      userAgent: `Chromium/${runtime.browser.version()}`,
+      userAgent,
       summary: {
         viewportsChecked: viewports.length,
         passed: viewports.length - failed,
@@ -1258,30 +1418,136 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       rootCauses,
     };
 
-    const outputPath = await writeResults(options.out, results);
+    // A failed browser shutdown must not leave a newly published clean result.
+    await closeBrowser();
+    closeBrowser = undefined;
+
+    const outputPath = await writeResults(outDir, results);
     const exitCode = failed > 0 ? 1 : 0;
 
-    await writeCanonicalAgentEvidenceV5(options.out, {
-      mode: 'scan',
-      exitCode,
-      outcome: exitCode === 0 ? 'clean' : 'findings',
-      reportPath: outputPath,
-      report: results as unknown as Record<string, unknown>,
-      stderr: '',
-    });
+    const written = await writeNegotiatedAgentEvidence(
+      outDir,
+      options.evidenceVersion,
+      {
+        mode: 'scan',
+        exitCode,
+        outcome: exitCode === 0 ? 'clean' : 'findings',
+        reportPath: outputPath,
+        report: results as unknown as Record<string, unknown>,
+        stderr: '',
+      },
+      evaluation.finish(),
+    );
 
+    if (written.evidence) onEvidence?.(written.evidence);
     if (renderOutput) {
       if (options.json) {
-        process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+        process.stdout.write(JSON.stringify(written.evidence ?? results, null, 2) + '\n');
       } else {
         renderTable(url, viewports, rootCauses, boundaryDisplays, outputPath, durationMs);
+        if (written.evidence) printV6Coverage(written.evidence, written.evidencePath);
       }
     }
 
-    return exitCode;
-  } finally {
-    await runtime.browser.close();
+    return written.exitCode;
+  } catch (error) {
+    let message = error instanceof Error ? error.message : String(error);
+    if (!message.trim()) message = 'Scan execution failed';
+    let infrastructureFailure = !(error instanceof RequiredEvaluationUnavailableError);
+    try {
+      await closeBrowser?.();
+    } catch (closeError) {
+      infrastructureFailure = true;
+      message += '; browser cleanup failed: ' + String(closeError);
+    }
+
+    let partialPath: string;
+    let partialEvidence: AgentEvidenceV6;
+    try {
+      const observations = completedViewports.flatMap(
+        (viewport) => sampleCaptures.get(viewport.width)?.rootCauses ?? [],
+      );
+      const rootCauses = [
+        ...aggregateRootCauses(observations, []),
+        ...aggregateWrappingRootCauses(completedViewports, rootCauseIds),
+      ];
+      const partial = await persistPartialScanEvidence(
+        outDir,
+        {
+          version: 1,
+          url,
+          timestamp: new Date().toISOString(),
+          userAgent,
+          summary: {
+            viewportsChecked: 0,
+            passed: 0,
+            failed: 0,
+            totalIssues: 0,
+            suppressedIssues: 0,
+            rootCauseGroups: 0,
+            durationMs: Date.now() - startedAt,
+          },
+          viewports: completedViewports,
+          boundaries: [],
+          rootCauses,
+        },
+        evaluation.finish(),
+        message,
+        infrastructureFailure,
+      );
+      partialPath = partial.evidencePath;
+      partialEvidence = partial.evidence;
+    } catch (persistenceError) {
+      throw new Error(
+        message + '; partial evidence persistence failed: ' + String(persistenceError),
+        { cause: error },
+      );
+    }
+    if (options.evidenceVersion === '6') {
+      process.stderr.write(
+        'Viewportable Engine: ' + message + '\nPartial evidence: ' + partialPath + '\n',
+      );
+      onEvidence?.(partialEvidence);
+      if (renderOutput) {
+        if (options.json) {
+          process.stdout.write(JSON.stringify(partialEvidence, null, 2) + '\n');
+        } else {
+          printV6Coverage(partialEvidence, partialPath);
+        }
+      }
+      return partialEvidence.exitCode;
+    }
+    throw new Error(message + '\nPartial evidence: ' + partialPath, { cause: error });
   }
+}
+
+function printProjectV6(evidence: ProjectEvidenceV6, evidencePath: string, json: boolean): void {
+  if (json) {
+    process.stdout.write(JSON.stringify(evidence, null, 2) + '\n');
+    return;
+  }
+  for (const route of evidence.routes) {
+    process.stdout.write(
+      route.route +
+        ': ' +
+        route.evidence.outcome +
+        '; ' +
+        route.evidence.summary.findingCount +
+        ' finding(s)\n',
+    );
+  }
+  process.stdout.write(
+    evidence.outcome +
+      '; ' +
+      evidence.coverage.evaluated +
+      '/' +
+      evidence.coverage.requested +
+      ' checks evaluated; exit ' +
+      evidence.exitCode +
+      '\nEvidence: ' +
+      evidencePath +
+      '\n',
+  );
 }
 
 const program = new Command();
@@ -1309,6 +1575,12 @@ program
     explicitCompare || explicitBaselineUpdate ? '.viewportable' : DEFAULT_OUT_DIR,
   )
   .option('--json', 'print JSON to stdout instead of the table', false)
+  .option(
+    '--evidence-version <version>',
+    'canonical evidence version (5 or 6)',
+    parseEvidenceVersion,
+    '5',
+  )
   .option('--no-boundary', 'skip binary boundary search')
   .option('--timeout <ms>', 'page load timeout', String(DEFAULT_TIMEOUT_MS))
   .option('--wait <ms>', 'delay after resize', String(DEFAULT_WAIT_MS))
@@ -1339,6 +1611,9 @@ program
       allowTypeScript: options.allowTsConfig === true,
     });
     const resolved = resolveRunOptions(command, options, loaded.config);
+    if (resolved.evidenceVersion === '6' && explicitBaselineUpdate) {
+      throw new ViewportableCliError('Baseline update does not produce V6 evaluation evidence');
+    }
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
     assertBaselineOutputSeparation(
       resolved.baselineDir ?? DEFAULT_BASELINE_DIRECTORY,
@@ -1395,6 +1670,18 @@ program
         return;
       }
       if (loaded.config.routes) {
+        if (resolved.evidenceVersion === '6') {
+          const execution = await compareStoredProjectV6(
+            directory,
+            url,
+            loaded.config.routes,
+            captureOptions,
+            resolved.out,
+          );
+          printProjectV6(execution.evidence, execution.evidencePath, resolved.json);
+          process.exitCode = execution.evidence.exitCode;
+          return;
+        }
         const execution = await compareStoredProject(
           directory,
           url,
@@ -1449,6 +1736,34 @@ program
         routeImpact: loaded.config.routeImpact,
         changedFiles: resolved.changedFile,
       });
+      if (resolved.evidenceVersion === '6') {
+        const execution = await runProjectScanV6({
+          baseUrl: url,
+          discovery,
+          scope,
+          outDir: resolved.out,
+          widths: parseWidths(resolved.widths),
+          height: parsePositiveInteger(resolved.height, '--height'),
+          runRoute: async (routeUrl, routeOut) => {
+            let evidence: AgentEvidenceV6 | undefined;
+            const exitCode = await runScan(
+              routeUrl,
+              { ...resolved, out: routeOut },
+              false,
+              (value) => {
+                evidence = value;
+              },
+            );
+            if (!evidence || evidence.exitCode !== exitCode) {
+              throw new Error('Route execution did not return matching V6 evidence');
+            }
+            return evidence;
+          },
+        });
+        printProjectV6(execution.evidence, execution.evidencePath, resolved.json);
+        process.exitCode = execution.evidence.exitCode;
+        return;
+      }
       const execution = await runProjectScan({
         baseUrl: url,
         discovery,

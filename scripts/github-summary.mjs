@@ -1,3 +1,4 @@
+import { renderGitHubV6Evidence } from './github-evidence-v6.mjs';
 import { renderProjectCompare } from './github-project-compare.mjs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -410,6 +411,11 @@ function renderScanGitHubSummary(results, agentEvidence = null) {
 }
 
 export function renderGitHubSummary(results, agentEvidence = null) {
+  const v6 = renderGitHubV6Evidence(agentEvidence, {
+    version: process.env.VIEWPORTABLE_EVIDENCE_VERSION,
+    exitCode: process.env.VIEWPORTABLE_EXIT_CODE,
+  });
+  if (v6) return '## Viewportable Engine\n\n' + v6.summary + '\n';
   if (results?.mode === 'project-compare') {
     return (
       '## Viewportable Engine project comparison\n\n' + renderProjectCompare(results).summary + '\n'

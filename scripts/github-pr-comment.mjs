@@ -1,3 +1,4 @@
+import { renderGitHubV6Evidence } from './github-evidence-v6.mjs';
 import { renderProjectCompare } from './github-project-compare.mjs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -78,6 +79,22 @@ export function stateText(state) {
 }
 
 export function renderPullRequestComment(report, metadata = {}, agentEvidence = null) {
+  const v6 = renderGitHubV6Evidence(agentEvidence, {
+    version: process.env.VIEWPORTABLE_EVIDENCE_VERSION,
+    exitCode: process.env.VIEWPORTABLE_EXIT_CODE,
+    mode: 'compare',
+  });
+  if (v6) {
+    return [
+      PR_COMMENT_MARKER,
+      '## Viewportable Engine',
+      '',
+      v6.summary,
+      ...(metadata.artifactUrl
+        ? ['', '[Open evidence artifacts](' + metadata.artifactUrl + ')']
+        : []),
+    ].join('\n');
+  }
   if (report?.mode === 'project-compare') {
     const lines = [
       PR_COMMENT_MARKER,

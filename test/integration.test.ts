@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -140,6 +140,41 @@ describe('structural browser diff', () => {
 });
 
 describe('Viewportable CLI', () => {
+  it('continues V6 comparison after an unavailable viewport and preserves legacy exit 2', async () => {
+    const out = await makeOutDir();
+    const args = [
+      '--baseline-url',
+      `${baseUrl}/structural-diff-baseline.html`,
+      '--widths',
+      '390,650,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+      '--json',
+    ];
+    const v6 = await runCli('partial-compare-document.html', [...args, '--evidence-version', '6']);
+    expect(v6.code).toBe(3);
+    const evidence = JSON.parse(v6.stdout);
+    expect(evidence).toMatchObject({
+      outcome: 'required_evaluation_unavailable',
+      exitCode: 3,
+      coverage: { requested: 12, evaluated: 8, notEvaluated: 4, complete: false },
+      evidence: { format: 'structural-diff.partial.v1' },
+    });
+    expect(evidence.findings).toHaveLength(4);
+    const report = JSON.parse(await readFile(evidence.evidence.reportPath, 'utf8'));
+    expect(
+      report.viewports.map((diff: { viewport: { width: number } }) => diff.viewport.width),
+    ).toEqual([390, 768]);
+    const legacy = await runCli('partial-compare-document.html', args);
+    expect(legacy.code).toBe(2);
+    await expect(readFile(path.join(out, 'structural-diff.json'), 'utf8')).rejects.toThrow(
+      'ENOENT',
+    );
+  });
+
   it('compares a candidate against a baseline and fails on introduced structural changes', async () => {
     const out = await makeOutDir();
     const result = await runCli('structural-diff-candidate.html', [
@@ -1019,6 +1054,52 @@ describe('Viewportable CLI', () => {
     expect(result.stdout).toContain('fixed-content-occlusion | breaks at 768px');
   });
 
+  it('aggregates V6 project scan findings and unavailable checks by route', async () => {
+    const out = await makeOutDir();
+    const configPath = path.join(out, 'viewportable.config.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        routes: ['/clean.html', '/partial-scan-later-document.html'],
+        widths: [390, 768],
+        wait: 200,
+        boundary: false,
+        out,
+      }),
+    );
+    const result = await runCli('clean.html', [
+      '--config',
+      configPath,
+      '--evidence-version',
+      '6',
+      '--json',
+    ]);
+    expect(result.code).toBe(3);
+    const evidence = JSON.parse(result.stdout);
+    expect(evidence).toMatchObject({
+      schemaVersion: 'viewportable.project-agent-evidence.v2',
+      exitCode: 3,
+      coverage: { requested: 14, evaluated: 10, notEvaluated: 4, complete: false },
+      summary: { routesRequested: 2, cleanRoutes: 1, requiredUnavailableRoutes: 1 },
+      routes: [
+        { route: '/clean.html', evidence: { exitCode: 0 } },
+        {
+          route: '/partial-scan-later-document.html',
+          evidence: {
+            exitCode: 3,
+            findings: expect.arrayContaining([
+              expect.objectContaining({ type: 'horizontal-overflow' }),
+            ]),
+          },
+        },
+      ],
+    });
+    const projectDir = path.dirname(evidence.evidence.reportPath);
+    expect(
+      JSON.parse(await readFile(path.join(projectDir, 'agent-evidence.json'), 'utf8')),
+    ).toEqual(evidence);
+  });
+
   it('loads project config and retains suppressed findings as evidence', async () => {
     const workspace = await makeOutDir();
     const out = path.join(workspace, 'report');
@@ -1155,7 +1236,90 @@ describe('Viewportable CLI', () => {
     await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
   });
 
-  it('does not write a partial report when navigation fails', async () => {
+  it('selects V6 explicitly and preserves default V5 behavior', async () => {
+    const out = await makeOutDir();
+    const args = ['--widths', '390', '--wait', '0', '--no-boundary', '--out', out, '--json'];
+    const legacy = await runCli('clean.html', args);
+    expect(legacy.code).toBe(0);
+    expect(JSON.parse(legacy.stdout).version).toBe(1);
+    const v6 = await runCli('clean.html', [...args, '--evidence-version', '6']);
+    expect(v6.code).toBe(0);
+    const evidence = JSON.parse(v6.stdout);
+    expect(evidence).toMatchObject({
+      schemaVersion: 'viewportable.agent-evidence.v6',
+      exitCode: 0,
+      coverage: { requested: 3, evaluated: 3, notEvaluated: 0, complete: true },
+    });
+    expect(path.dirname(evidence.evidence.reportPath)).not.toBe(out);
+    const evidencePath = path.join(
+      path.dirname(evidence.evidence.reportPath),
+      'agent-evidence.json',
+    );
+    expect(JSON.parse(await readFile(evidencePath, 'utf8'))).toEqual(evidence);
+    const legacyEvidence = JSON.parse(
+      await readFile(path.join(out, 'agent-evidence.json'), 'utf8'),
+    );
+    expect(legacyEvidence.schemaVersion).toBe('viewportable.agent-evidence.v5');
+    const unknown = await runCli('clean.html', [...args, '--evidence-version', '7']);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain('Unsupported evidence version');
+  });
+
+  it('returns canonical V6 JSON and exit 3 for unavailable required scan evaluation', async () => {
+    const out = await makeOutDir();
+    const result = await runCli('partial-scan-later-document.html', [
+      '--widths',
+      '390,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+      '--evidence-version',
+      '6',
+      '--json',
+    ]);
+    expect(result.code).toBe(3);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      schemaVersion: 'viewportable.agent-evidence.v6',
+      exitCode: 3,
+      outcome: 'required_evaluation_unavailable',
+      coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
+      evidence: { format: 'results.partial.v1' },
+      findings: expect.arrayContaining([expect.objectContaining({ type: 'horizontal-overflow' })]),
+    });
+  });
+
+  it('retains completed findings when a later viewport contains an uncaptured document', async () => {
+    const out = await makeOutDir();
+    const result = await runCli('partial-scan-later-document.html', [
+      '--widths',
+      '390,768',
+      '--wait',
+      '200',
+      '--no-boundary',
+      '--out',
+      out,
+    ]);
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('Complete-only scan requires exactly one captured document');
+    const directories = (await readdir(out)).filter((name) => name.startsWith('partial-scan-'));
+    expect(directories).toHaveLength(1);
+    const partial = path.join(out, directories[0]);
+    const evidence = JSON.parse(await readFile(path.join(partial, 'agent-evidence.json'), 'utf8'));
+    expect(evidence).toMatchObject({
+      exitCode: 2,
+      outcome: 'infra_failure',
+      summary: { viewportsChecked: 1 },
+      coverage: { requested: 7, evaluated: 3, notEvaluated: 4, complete: false },
+      findings: expect.arrayContaining([expect.objectContaining({ type: 'horizontal-overflow' })]),
+    });
+    expect(result.stderr).toContain(path.join(partial, 'agent-evidence.json'));
+    await expect(readFile(path.join(out, 'results.json'), 'utf8')).rejects.toThrow('ENOENT');
+  });
+
+  it('does not write a successful report when navigation fails', async () => {
     const out = await makeOutDir();
     const result = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
       const child = spawn(process.execPath, [

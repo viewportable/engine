@@ -10,15 +10,35 @@ const cwd = await mkdtemp(join(tmpdir(), 'viewportable-baseline-'));
 let broken = false;
 let wrongState = false;
 let protruding = false;
+let projectPartial = false;
 const server = createServer((request, response) => {
   if (request.url === '/redirect') {
     response.writeHead(302, { location: '/' });
     response.end();
     return;
   }
+  if (projectPartial && request.url === '/unavailable') {
+    response.writeHead(503);
+    response.end('Temporarily unavailable');
+    return;
+  }
+  const extraDocument =
+    projectPartial && request.url === '/partial'
+      ? `<script>
+          const wide = matchMedia('(min-width: 600px)');
+          function updateDocument() {
+            if (!wide.matches || document.querySelector('iframe')) return;
+            const frame = document.createElement('iframe');
+            frame.srcdoc = '<!doctype html><p>Additional document</p>';
+            document.body.append(frame);
+          }
+          wide.addEventListener('change', updateDocument);
+          updateDocument();
+        </script>`
+      : '';
   response.setHeader('content-type', 'text/html');
   response.end(
-    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><head><style>#probe { width: ${protruding ? 300 : 40}px; } #probe-parent { width: 100px; }</style></head><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"><div id="probe-parent"><div id="probe">Probe</div></div></main></body></html>`,
+    `<!doctype html><html data-viewportable-state="${wrongState ? 'other-state' : 'synthetic-state'}"><head><style>#probe { width: ${protruding ? 300 : 40}px; } #probe-parent { width: 100px; }</style></head><body><main id="main" class="private-class-marker" data-ready="private-ready-marker"><button id="checkout" style="display:${broken ? 'none' : 'block'}">Checkout</button><input data-testid="private-test-marker" value="do-not-commit-me" data-private="private-attribute-marker" placeholder="private-placeholder-marker"><div id="probe-parent"><div id="probe">Probe</div></div></main>${extraDocument}</body></html>`,
   );
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -235,6 +255,47 @@ try {
   assert.match(corrupt.stderr, /Cannot read stored baseline/);
   assert.equal(await readFile(baselinePath, 'utf8'), '{invalid-json');
   await writeFile(baselinePath, approved);
+  const projectConfig = {
+    ...config,
+    wait: 200,
+    routes: ['/', '/partial', '/unavailable'],
+  };
+  await writeFile(configPath, JSON.stringify(projectConfig));
+  const projectUpdated = await run(['baseline', 'update', '--json']);
+  assert.equal(projectUpdated.code, 0, projectUpdated.stderr);
+  const projectBaselinePath = join(cwd, 'viewportable/baselines/chromium.project.json');
+  const projectApproved = await readFile(projectBaselinePath, 'utf8');
+
+  broken = true;
+  projectPartial = true;
+  const project = await run(['compare', '--evidence-version', '6', '--json']);
+  assert.equal(project.code, 2, project.stderr);
+  const projectEvidence = JSON.parse(project.stdout);
+  assert.equal(projectEvidence.schemaVersion, 'viewportable.project-compare-evidence.v2');
+  assert.equal(projectEvidence.exitCode, 2);
+  assert.deepEqual(projectEvidence.coverage, {
+    requested: 24,
+    evaluated: 12,
+    notEvaluated: 12,
+    complete: false,
+  });
+  assert.deepEqual(
+    projectEvidence.routes.map((entry) => entry.evidence.exitCode),
+    [1, 3, 2],
+  );
+  assert.ok(projectEvidence.routes[0].evidence.findings.length > 0);
+  assert.ok(projectEvidence.routes[1].evidence.findings.length > 0);
+  assert.equal(projectEvidence.routes[1].evidence.evidence.format, 'structural-diff.partial.v1');
+  assert.equal(projectEvidence.summary.infraFailureRoutes, 1);
+  assert.equal(projectEvidence.summary.requiredUnavailableRoutes, 1);
+  assert.equal(await readFile(projectBaselinePath, 'utf8'), projectApproved);
+
+  broken = false;
+  projectPartial = false;
+  const projectRepaired = await run(['compare', '--evidence-version', '6', '--json']);
+  assert.equal(projectRepaired.code, 0, projectRepaired.stderr);
+  assert.equal(JSON.parse(projectRepaired.stdout).coverage.complete, true);
+  assert.equal(await readFile(projectBaselinePath, 'utf8'), projectApproved);
   process.stdout.write('Stored baseline red-to-green comparison and fail-closed gates OK\n');
 } finally {
   await new Promise((done) => server.close(done));

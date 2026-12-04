@@ -27,6 +27,10 @@ inputs:
     description: Output directory for Viewportable Engine artifacts
     required: false
     default: .viewportable
+  evidence-version:
+    description: Canonical evidence version (5 or 6)
+    required: false
+    default: '5'
   artifact-name:
     description: GitHub Actions artifact name
     required: false
@@ -54,13 +58,13 @@ inputs:
 
 outputs:
   exit_code:
-    description: Engine CLI exit code (0 clean, 1 findings, 2 scanner/setup failure)
+    description: Engine CLI exit code (0 clean or permitted partial, 1 findings, 2 infrastructure failure, 3 required evaluation unavailable)
     value: ${{ steps.scan.outputs.exit_code }}
   result_path:
     description: Path to results.json, structural-diff.json, project-results.json, or project-compare-results.json
     value: ${{ steps.scan.outputs.result_path }}
   agent_evidence_path:
-    description: Path to canonical agent evidence (V5 for single-route runs or project envelope for project scans or comparisons)
+    description: Path to canonical agent evidence for the selected version
     value: ${{ steps.scan.outputs.agent_evidence_path }}
   artifact_url:
     description: URL of the uploaded Viewportable Engine artifact when available
@@ -111,6 +115,7 @@ runs:
         VIEWPORTABLE_CONFIG: ${{ inputs.config }}
         VIEWPORTABLE_OUT: ${{ inputs.out }}
         VIEWPORTABLE_CHANGED_FILES: ${{ inputs.changed-files }}
+        VIEWPORTABLE_EVIDENCE_VERSION: ${{ inputs.evidence-version }}
       run: |
         mode="$VIEWPORTABLE_MODE"
         if [[ "$mode" == auto ]]; then
@@ -128,7 +133,19 @@ runs:
           exit 0
         fi
         echo "mode=$mode" >> "$GITHUB_OUTPUT"
-        args=("$mode" "--out=$VIEWPORTABLE_OUT")
+        if [[ "$VIEWPORTABLE_EVIDENCE_VERSION" != 5 && "$VIEWPORTABLE_EVIDENCE_VERSION" != 6 ]]; then
+          echo "Unsupported evidence version" >&2
+          echo "exit_code=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        args=("$mode" "--evidence-version=$VIEWPORTABLE_EVIDENCE_VERSION")
+        if [[ "$VIEWPORTABLE_EVIDENCE_VERSION" == 6 ]]; then
+          mkdir -p -- "$VIEWPORTABLE_OUT"
+          invocation=$(mktemp -d "$VIEWPORTABLE_OUT/action-v6-XXXXXX")
+          args+=("--out=$invocation")
+        else
+          args+=("--out=$VIEWPORTABLE_OUT")
+        fi
         result_name="results.json"
         if [[ "$mode" == compare ]]; then
           result_name="structural-diff.json"
@@ -150,11 +167,22 @@ runs:
           done <<< "$VIEWPORTABLE_CHANGED_FILES"
         fi
 
-        if [[ "$mode" == compare ]]; then
+        if [[ "$mode" == compare || "$VIEWPORTABLE_EVIDENCE_VERSION" == 6 ]]; then
           args+=(--json)
         fi
         if [[ -n "$VIEWPORTABLE_URL" ]]; then
           args+=(-- "$VIEWPORTABLE_URL")
+        fi
+
+        if [[ "$VIEWPORTABLE_EVIDENCE_VERSION" == 6 ]]; then
+          fresh=$(mktemp)
+          trap 'rm -f "$fresh"' EXIT
+          set +e
+          node "$GITHUB_ACTION_PATH/dist/cli.mjs" "${args[@]}" > "$fresh"
+          code=$?
+          set -e
+          node "$GITHUB_ACTION_PATH/scripts/action-v6-outputs.mjs" "$fresh" "$invocation" "$code" "$mode"
+          exit 0
         fi
 
         if [[ "$mode" == compare ]]; then
@@ -188,6 +216,8 @@ runs:
       env:
         VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
         VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
+        VIEWPORTABLE_EVIDENCE_VERSION: ${{ inputs.evidence-version }}
+        VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
       run: node "$GITHUB_ACTION_PATH/scripts/github-summary.mjs" "$VIEWPORTABLE_RESULT_PATH"
 
     - name: Upload Viewportable Engine results
@@ -214,6 +244,7 @@ runs:
         VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
         VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
         VIEWPORTABLE_SOURCE_ROOT: ${{ inputs.source-root }}
+        VIEWPORTABLE_EVIDENCE_VERSION: ${{ inputs.evidence-version }}
         VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}
       run: node "$GITHUB_ACTION_PATH/scripts/github-check-run.mjs" "$VIEWPORTABLE_RESULT_PATH"
 
@@ -226,6 +257,8 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         VIEWPORTABLE_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
         VIEWPORTABLE_ENGINE_REF: ${{ github.action_ref }}
+        VIEWPORTABLE_EVIDENCE_VERSION: ${{ inputs.evidence-version }}
+        VIEWPORTABLE_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
         VIEWPORTABLE_ENGINE_REPOSITORY: ${{ github.action_repository }}
         VIEWPORTABLE_AGENT_EVIDENCE_PATH: ${{ steps.scan.outputs.agent_evidence_path }}
         VIEWPORTABLE_RESULT_PATH: ${{ steps.scan.outputs.result_path }}

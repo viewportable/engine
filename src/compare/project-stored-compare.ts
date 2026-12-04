@@ -6,7 +6,12 @@ import {
 } from '@viewportable/engine/contracts/project-compare-evidence-v1';
 import { buildCanonicalAgentEvidenceV5 } from '../contracts/build-agent-evidence-v5.js';
 import { writeStructuralCompareReport } from './report.js';
-import { runProjectStoredCompare } from './stored-baseline.js';
+import { PROJECT_BASELINE_FILENAME, runProjectStoredCompare } from './stored-baseline.js';
+import { persistPartialComparisonEvidence } from './partial-evidence.js';
+import { ComparisonEvaluation } from '../engine.js';
+import { writeNegotiatedAgentEvidence } from '../contracts/write-agent-evidence.js';
+import { createProjectOutputV6, writeProjectEvidenceV6 } from '../project-evidence-v6.js';
+import type { AgentEvidenceV6 } from '../contracts/agent-evidence-v6.js';
 import type { StructuralCompareRunOptions } from './run.js';
 
 export const PROJECT_COMPARE_RESULTS_FILENAME = 'project-compare-results.json';
@@ -98,4 +103,71 @@ export async function compareStoredProject(
     JSON.stringify(agentEvidence, null, 2) + '\n',
   );
   return { report, exitCode };
+}
+
+export async function compareStoredProjectV6(
+  directory: string,
+  baseUrl: string,
+  routes: string[],
+  options: StructuralCompareRunOptions,
+  outDir: string,
+) {
+  const startedAt = Date.now();
+  const results = await runProjectStoredCompare(directory, baseUrl, routes, options, true);
+  const projectOut = await createProjectOutputV6(outDir);
+  const entries: Array<{ route: string; url: string; evidence: AgentEvidenceV6 }> = [];
+  for (const [index, result] of results.entries()) {
+    const routeOut = path.join(projectOut, 'routes', String(index + 1).padStart(3, '0'));
+    await mkdir(routeOut, { recursive: true });
+    let evidence: AgentEvidenceV6;
+    if (result.report) {
+      const report = result.report;
+      const evaluation = new ComparisonEvaluation(options.widths, options.height);
+      evaluation.recordCompleted(report.viewports, report.findings);
+      const reportPath = await writeStructuralCompareReport(routeOut, report);
+      const exitCode = report.summary.introducedChanges > 0 ? 1 : 0;
+      const written = await writeNegotiatedAgentEvidence(
+        routeOut,
+        '6',
+        {
+          mode: 'compare',
+          exitCode,
+          outcome: exitCode === 1 ? 'findings' : 'clean',
+          reportPath,
+          report: report as unknown as Record<string, unknown>,
+          stderr: '',
+        },
+        evaluation.finish(),
+      );
+      if (!written.evidence) throw new Error('Expected V6 comparison evidence');
+      evidence = written.evidence;
+    } else {
+      const diagnostic = result.diagnostic;
+      if (!diagnostic) throw new Error('Missing V6 project comparison diagnostic');
+      const partial = await persistPartialComparisonEvidence({
+        outBase: routeOut,
+        baseline: { mode: 'stored', reference: path.join(directory, PROJECT_BASELINE_FILENAME) },
+        candidateUrl: result.url,
+        widths: options.widths,
+        height: options.height,
+        ...diagnostic,
+        error: result.error ?? 'Comparison failed',
+      });
+      evidence = partial.evidence;
+      await writeFile(
+        path.join(routeOut, 'agent-evidence.json'),
+        JSON.stringify(evidence, null, 2) + '\n',
+        { flag: 'wx' },
+      );
+    }
+    entries.push({ route: result.route, url: result.url, evidence });
+  }
+  return writeProjectEvidenceV6({
+    mode: 'project-compare',
+    outDir: projectOut,
+    baseUrl,
+    requestedRoutes: results.map(({ route, url }) => ({ route, url })),
+    routes: entries,
+    durationMs: Date.now() - startedAt,
+  });
 }
