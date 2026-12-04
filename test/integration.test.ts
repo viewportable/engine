@@ -1054,6 +1054,52 @@ describe('Viewportable CLI', () => {
     expect(result.stdout).toContain('fixed-content-occlusion | breaks at 768px');
   });
 
+  it('aggregates V6 project scan findings and unavailable checks by route', async () => {
+    const out = await makeOutDir();
+    const configPath = path.join(out, 'viewportable.config.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        routes: ['/clean.html', '/partial-scan-later-document.html'],
+        widths: [390, 768],
+        wait: 200,
+        boundary: false,
+        out,
+      }),
+    );
+    const result = await runCli('clean.html', [
+      '--config',
+      configPath,
+      '--evidence-version',
+      '6',
+      '--json',
+    ]);
+    expect(result.code).toBe(3);
+    const evidence = JSON.parse(result.stdout);
+    expect(evidence).toMatchObject({
+      schemaVersion: 'viewportable.project-agent-evidence.v2',
+      exitCode: 3,
+      coverage: { requested: 14, evaluated: 10, notEvaluated: 4, complete: false },
+      summary: { routesRequested: 2, cleanRoutes: 1, requiredUnavailableRoutes: 1 },
+      routes: [
+        { route: '/clean.html', evidence: { exitCode: 0 } },
+        {
+          route: '/partial-scan-later-document.html',
+          evidence: {
+            exitCode: 3,
+            findings: expect.arrayContaining([
+              expect.objectContaining({ type: 'horizontal-overflow' }),
+            ]),
+          },
+        },
+      ],
+    });
+    const projectDir = path.dirname(evidence.evidence.reportPath);
+    expect(
+      JSON.parse(await readFile(path.join(projectDir, 'agent-evidence.json'), 'utf8')),
+    ).toEqual(evidence);
+  });
+
   it('loads project config and retains suppressed findings as evidence', async () => {
     const workspace = await makeOutDir();
     const out = path.join(workspace, 'report');

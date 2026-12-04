@@ -65,7 +65,8 @@ import {
   type EvidenceVersion,
 } from './contracts/write-agent-evidence.js';
 import type { AgentEvidenceV6 } from './contracts/agent-evidence-v6.js';
-import { runProjectScan } from './project-scan.js';
+import { runProjectScan, runProjectScanV6 } from './project-scan.js';
+import type { ProjectEvidenceV6 } from './contracts/project-evidence-v6.js';
 import { discoverProjectRoutes } from './route-discovery.js';
 import { writeElementProtrusionResearch } from './research/element-protrusion-output.js';
 import { writeSmallRangeOverlapResearch } from './research/small-range-output.js';
@@ -1148,7 +1149,12 @@ async function runCompare(
   }
 }
 
-async function runScan(url: string, options: RunOptions, renderOutput = true): Promise<number> {
+async function runScan(
+  url: string,
+  options: RunOptions,
+  renderOutput = true,
+  onEvidence?: (evidence: AgentEvidenceV6) => void,
+): Promise<number> {
   const widths = parseWidths(options.widths);
   const height = parsePositiveInteger(options.height, '--height');
   const timeout = parsePositiveInteger(options.timeout, '--timeout');
@@ -1433,6 +1439,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       evaluation.finish(),
     );
 
+    if (written.evidence) onEvidence?.(written.evidence);
     if (renderOutput) {
       if (options.json) {
         process.stdout.write(JSON.stringify(written.evidence ?? results, null, 2) + '\n');
@@ -1500,6 +1507,7 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
       process.stderr.write(
         'Viewportable Engine: ' + message + '\nPartial evidence: ' + partialPath + '\n',
       );
+      onEvidence?.(partialEvidence);
       if (renderOutput) {
         if (options.json) {
           process.stdout.write(JSON.stringify(partialEvidence, null, 2) + '\n');
@@ -1511,6 +1519,35 @@ async function runScan(url: string, options: RunOptions, renderOutput = true): P
     }
     throw new Error(message + '\nPartial evidence: ' + partialPath, { cause: error });
   }
+}
+
+function printProjectV6(evidence: ProjectEvidenceV6, evidencePath: string, json: boolean): void {
+  if (json) {
+    process.stdout.write(JSON.stringify(evidence, null, 2) + '\n');
+    return;
+  }
+  for (const route of evidence.routes) {
+    process.stdout.write(
+      route.route +
+        ': ' +
+        route.evidence.outcome +
+        '; ' +
+        route.evidence.summary.findingCount +
+        ' finding(s)\n',
+    );
+  }
+  process.stdout.write(
+    evidence.outcome +
+      '; ' +
+      evidence.coverage.evaluated +
+      '/' +
+      evidence.coverage.requested +
+      ' checks evaluated; exit ' +
+      evidence.exitCode +
+      '\nEvidence: ' +
+      evidencePath +
+      '\n',
+  );
 }
 
 const program = new Command();
@@ -1576,10 +1613,10 @@ program
     const resolved = resolveRunOptions(command, options, loaded.config);
     if (
       resolved.evidenceVersion === '6' &&
-      (explicitBaselineUpdate || loaded.config.routes?.length || loaded.config.routeDiscovery)
+      (explicitBaselineUpdate || (explicitCompare && loaded.config.routes?.length))
     ) {
       throw new ViewportableCliError(
-        'V6 evidence currently supports single-page scan and compare only',
+        'V6 evidence is not available for baseline update or stored project comparison yet',
       );
     }
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
@@ -1692,6 +1729,34 @@ program
         routeImpact: loaded.config.routeImpact,
         changedFiles: resolved.changedFile,
       });
+      if (resolved.evidenceVersion === '6') {
+        const execution = await runProjectScanV6({
+          baseUrl: url,
+          discovery,
+          scope,
+          outDir: resolved.out,
+          widths: parseWidths(resolved.widths),
+          height: parsePositiveInteger(resolved.height, '--height'),
+          runRoute: async (routeUrl, routeOut) => {
+            let evidence: AgentEvidenceV6 | undefined;
+            const exitCode = await runScan(
+              routeUrl,
+              { ...resolved, out: routeOut },
+              false,
+              (value) => {
+                evidence = value;
+              },
+            );
+            if (!evidence || evidence.exitCode !== exitCode) {
+              throw new Error('Route execution did not return matching V6 evidence');
+            }
+            return evidence;
+          },
+        });
+        printProjectV6(execution.evidence, execution.evidencePath, resolved.json);
+        process.exitCode = execution.evidence.exitCode;
+        return;
+      }
       const execution = await runProjectScan({
         baseUrl: url,
         discovery,
