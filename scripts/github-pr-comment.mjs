@@ -90,7 +90,9 @@ export function renderPullRequestComment(report, metadata = {}, agentEvidence = 
       '## Viewportable Engine',
       '',
       v6.summary,
-      ...(metadata.artifactUrl ? ['', '[Open evidence artifacts](' + metadata.artifactUrl + ')'] : []),
+      ...(metadata.artifactUrl
+        ? ['', '[Open evidence artifacts](' + metadata.artifactUrl + ')']
+        : []),
     ].join('\n');
   }
   if (report?.mode === 'project-compare') {

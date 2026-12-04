@@ -58,7 +58,8 @@ export function renderGitHubV6Evidence(value, { exitCode, mode, version } = {}) 
         evidence.summary.findingCount +
         ' finding(s).',
     ];
-    if (evidence.exitCode === 2) lines.push('', 'Inspect infrastructure diagnostics before retrying.');
+    if (evidence.exitCode === 2)
+      lines.push('', 'Inspect infrastructure diagnostics before retrying.');
     if (evidence.exitCode === 3) {
       lines.push('', 'Review unavailable checks and supported capture scope before reevaluation.');
     }
@@ -104,8 +105,13 @@ export function renderGitHubV6Evidence(value, { exitCode, mode, version } = {}) 
       title,
       summary: lines.join('\n'),
       conclusion:
-        evidence.exitCode === 0 ? 'success' : evidence.exitCode === 1 ? 'failure' : 'action_required',
-      decision: evidence.exitCode === 0 ? 'allow' : evidence.exitCode === 1 ? 'block' : evidence.outcome,
+        evidence.exitCode === 0
+          ? 'success'
+          : evidence.exitCode === 1
+            ? 'failure'
+            : 'action_required',
+      decision:
+        evidence.exitCode === 0 ? 'allow' : evidence.exitCode === 1 ? 'block' : evidence.outcome,
     };
   } catch {
     return {
