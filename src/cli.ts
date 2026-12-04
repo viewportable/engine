@@ -27,7 +27,7 @@ import {
   updateStoredBaseline,
   updateProjectStoredBaseline,
 } from './compare/stored-baseline.js';
-import { compareStoredProject } from './compare/project-stored-compare.js';
+import { compareStoredProject, compareStoredProjectV6 } from './compare/project-stored-compare.js';
 import {
   initializeConfig,
   loadViewportableConfig,
@@ -1611,13 +1611,8 @@ program
       allowTypeScript: options.allowTsConfig === true,
     });
     const resolved = resolveRunOptions(command, options, loaded.config);
-    if (
-      resolved.evidenceVersion === '6' &&
-      (explicitBaselineUpdate || (explicitCompare && loaded.config.routes?.length))
-    ) {
-      throw new ViewportableCliError(
-        'V6 evidence is not available for baseline update or stored project comparison yet',
-      );
+    if (resolved.evidenceVersion === '6' && explicitBaselineUpdate) {
+      throw new ViewportableCliError('Baseline update does not produce V6 evaluation evidence');
     }
     resolved.baselineDir = options.baselineDir ?? loaded.config.baseline?.directory;
     assertBaselineOutputSeparation(
@@ -1675,6 +1670,18 @@ program
         return;
       }
       if (loaded.config.routes) {
+        if (resolved.evidenceVersion === '6') {
+          const execution = await compareStoredProjectV6(
+            directory,
+            url,
+            loaded.config.routes,
+            captureOptions,
+            resolved.out,
+          );
+          printProjectV6(execution.evidence, execution.evidencePath, resolved.json);
+          process.exitCode = execution.evidence.exitCode;
+          return;
+        }
         const execution = await compareStoredProject(
           directory,
           url,

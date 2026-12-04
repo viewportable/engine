@@ -18,7 +18,8 @@ import {
   type StructuralCompareRunOptions,
 } from './run.js';
 import { attributeStructuralFindingSources } from './source-attribution.js';
-import { compareStructuralSurfaces } from './structural-diff.js';
+import { compareStructuralSurfaces, type StructuralDiff } from './structural-diff.js';
+import type { UnavailableReason } from '../engine.js';
 
 export const DEFAULT_BASELINE_DIRECTORY = 'viewportable/baselines';
 const BASELINE_FILENAME = 'chromium.json';
@@ -503,19 +504,26 @@ export function validateProjectStoredBaseline(
   return byKey;
 }
 
+interface ProjectStoredCompareResult {
+  route: string;
+  url: string;
+  report: StructuralCompareReport | null;
+  error: string | null;
+  diagnostic?: {
+    completed: StructuralDiff[];
+    unavailable: Map<number, UnavailableReason>;
+    infrastructureFailure: boolean;
+    durationMs: number;
+  };
+}
+
 export async function runProjectStoredCompare(
   directory: string,
   baseUrl: string,
   routes: string[],
   options: StructuralCompareRunOptions,
-): Promise<
-  Array<{
-    route: string;
-    url: string;
-    report: StructuralCompareReport | null;
-    error: string | null;
-  }>
-> {
+  collectCoverage = false,
+): Promise<ProjectStoredCompareResult[]> {
   const targets = storedProjectTargets(baseUrl, routes);
   const filename = path.join(directory, PROJECT_BASELINE_FILENAME);
   const entry = existingEntry(filename);
@@ -529,24 +537,41 @@ export async function runProjectStoredCompare(
     targets,
     options,
   );
-  const results: Array<{
-    route: string;
-    url: string;
-    report: StructuralCompareReport | null;
-    error: string | null;
-  }> = [];
+  const results: ProjectStoredCompareResult[] = [];
   for (const target of targets) {
     const baseline = baselines.get(target.key);
     if (!baseline) throw new Error('Missing validated project baseline route');
+    const startedAt = Date.now();
+    const completed: StructuralDiff[] = [];
+    const unavailable = new Map<number, UnavailableReason>();
+    const routeOptions: StructuralCompareRunOptions = collectCoverage
+      ? {
+          ...options,
+          onCompletedViewport: (diff) => completed.push(structuredClone(diff)),
+          onUnavailableViewport: (width, reason) => {
+            unavailable.set(width, reason);
+          },
+        }
+      : options;
     try {
-      const report = await compareStoredBaseline(baseline, filename, target.url, options);
+      const report = await compareStoredBaseline(baseline, filename, target.url, routeOptions);
       results.push({ route: target.route, url: target.url, report, error: null });
     } catch (error) {
       results.push({
         route: target.route,
         url: target.url,
         report: null,
-        error: error instanceof Error ? error.message : String(error),
+        error: (error instanceof Error ? error.message : String(error)) || 'Comparison failed',
+        ...(collectCoverage
+          ? {
+              diagnostic: {
+                completed,
+                unavailable,
+                infrastructureFailure: !(error instanceof RequiredComparisonUnavailableError),
+                durationMs: Date.now() - startedAt,
+              },
+            }
+          : {}),
       });
     }
   }
