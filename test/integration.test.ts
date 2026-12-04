@@ -170,7 +170,9 @@ describe('Viewportable CLI', () => {
     ).toEqual([390, 768]);
     const legacy = await runCli('partial-compare-document.html', args);
     expect(legacy.code).toBe(2);
-    await expect(readFile(path.join(out, 'structural-diff.json'), 'utf8')).rejects.toThrow('ENOENT');
+    await expect(readFile(path.join(out, 'structural-diff.json'), 'utf8')).rejects.toThrow(
+      'ENOENT',
+    );
   });
 
   it('compares a candidate against a baseline and fails on introduced structural changes', async () => {
